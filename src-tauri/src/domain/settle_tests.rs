@@ -593,3 +593,120 @@ fn 큰_금액에서도_넘치지_않는다() {
     assert_eq!(by_fund(&r, Fund::Voucher), 999_999_999);
     assert_eq!(by_fund(&r, Fund::VoucherOver), 1);
 }
+
+// ─────────────────────────────────────────────── 재원별 환불 (v0.1.13)
+
+fn refund(e: i64, d: i64, item: &str, total: i64, voucher: i64, free: i64) -> RefundUnit {
+    RefundUnit {
+        enrollment_id: e,
+        department_id: d,
+        item_code: item.to_string(),
+        total,
+        voucher,
+        free_voucher: free,
+    }
+}
+
+/// 수익자 몫(SELF_PAY + VOUCHER_OVER)
+fn self_part(r: &StudentResult) -> i64 {
+    by_fund(r, Fund::SelfPay) + by_fund(r, Fund::VoucherOver)
+}
+
+/// 사례 A — 30,000(수익자 20,000 · 이용권 10,000)에서 7,300 환불,
+/// 방과후드림처럼 수익자 7,000 · 이용권 300 → 수익자 13,000 · 이용권 9,700.
+#[test]
+fn 사례A_이용권_300원_환불이_배분에_반영된다() {
+    let after = student(vec![charge(1, 10, 강사료, 22_700)], Budget::of(10_000), Budget::none());
+    let r = settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 7_300, 300, 0)]).unwrap();
+    ok(&after, &r);
+    assert_eq!(by_fund(&r, Fund::Voucher), 9_700);
+    assert_eq!(self_part(&r), 13_000);
+    assert_eq!(r.used.voucher, 9_700);
+    assert_eq!(r.allocs.iter().map(|a| a.amount).sum::<i64>(), 22_700);
+}
+
+/// 같은 사례에서 기본값(수익자 우선) — 예전 엔진과 똑같다.
+#[test]
+fn 사례A_기본값이면_수익자에서_전액_환불된다() {
+    let after = student(vec![charge(1, 10, 강사료, 22_700)], Budget::of(10_000), Budget::none());
+    let plain = settle_student(&after, &cfg(&[10]));
+    let r = settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 7_300, 0, 0)]).unwrap();
+    ok(&after, &r);
+    assert_eq!(by_fund(&r, Fund::Voucher), 10_000);
+    assert_eq!(self_part(&r), 12_700);
+    assert_eq!(r.allocs, plain.allocs, "지정이 없으면 예전 결과와 같아야 한다");
+}
+
+/// 자유수강권 혼합 — 수익자 5,000 · 이용권 10,000 · 자유 15,000, 8,000 환불(3,000/2,000/3,000).
+#[test]
+fn 자유수강권_혼합_환불() {
+    let after = student(vec![charge(1, 10, 강사료, 22_000)], Budget::of(10_000), Budget::of(15_000));
+    let r = settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 8_000, 2_000, 3_000)]).unwrap();
+    ok(&after, &r);
+    assert_eq!(self_part(&r), 2_000);
+    assert_eq!(by_fund(&r, Fund::Voucher), 8_000);
+    assert_eq!(by_fund(&r, Fund::FreeVoucher), 12_000);
+    assert_eq!(r.used.free_voucher, 12_000);
+}
+
+#[test]
+fn 재원_사용액보다_많이_환불하면_오류() {
+    let after = student(vec![charge(1, 10, 강사료, 18_000)], Budget::of(10_000), Budget::none());
+    // 이용권은 환불 전 10,000뿐인데 12,000을 환불
+    assert!(settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 12_000, 12_000, 0)]).is_err());
+    // 자유수강권 자격이 없는데 자유수강권 환불
+    assert!(settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 1_000, 0, 1_000)]).is_err());
+    // 수익자 몫이 환불 전 수익자 금액(20,000)보다 많음: 전액 수익자 25,000 환불
+    let after2 = student(vec![charge(1, 10, 강사료, 5_000)], Budget::of(10_000), Budget::none());
+    assert!(settle_with_refunds(&after2, &cfg(&[10]), &[refund(1, 10, 강사료, 25_000, 0, 0)]).is_err());
+    // 지원금 몫의 합이 총 환불액보다 많음
+    assert!(settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 1_000, 2_000, 0)]).is_err());
+}
+
+/// 강사료·수용비 동시 환불 — 강사료 5,000(수익 4,700/이용권 300), 수용비 2,300(전액 수익).
+#[test]
+fn 여러_항목_환불의_항목별_재원별_합계() {
+    // 환불 전: 강사료 25,000 · 수용비 5,000, 이용권 10,000 → 강사료에서 먼저 차감
+    let after = student(
+        vec![charge(1, 10, 강사료, 20_000), charge(1, 10, 수용비, 2_700)],
+        Budget::of(10_000),
+        Budget::none(),
+    );
+    let r = settle_with_refunds(
+        &after,
+        &cfg(&[10]),
+        &[refund(1, 10, 강사료, 5_000, 300, 0), refund(1, 10, 수용비, 2_300, 0, 0)],
+    )
+    .unwrap();
+    ok(&after, &r);
+    // 강사료: 환불 전 이용권 10,000 / 수익 15,000 → 이용권 9,700 / 수익 10,300
+    let sum = |item: &str, f: &dyn Fn(Fund) -> bool| -> i64 {
+        cell(&r, 1, item).iter().filter(|(x, _)| f(*x)).map(|(_, a)| a).sum()
+    };
+    assert_eq!(sum(강사료, &|f| f == Fund::Voucher), 9_700);
+    assert_eq!(sum(강사료, &|f| f != Fund::Voucher), 10_300);
+    assert_eq!(sum(수용비, &|f| f == Fund::Voucher), 0);
+    assert_eq!(sum(수용비, &|f| f != Fund::Voucher), 2_700);
+    assert_eq!(by_fund(&r, Fund::Voucher), 9_700);
+    assert_eq!(self_part(&r), 13_000);
+}
+
+/// 지원금이 없는 일반 학생 — 수익자만, 예전과 같다.
+#[test]
+fn 일반_수익자_환불은_예전과_같다() {
+    let after = student(vec![charge(1, 10, 강사료, 22_700)], Budget::none(), Budget::none());
+    let r = settle_with_refunds(&after, &cfg(&[10]), &[refund(1, 10, 강사료, 7_300, 0, 0)]).unwrap();
+    ok(&after, &r);
+    assert_eq!(r.allocs, settle_student(&after, &cfg(&[10])).allocs);
+    assert_eq!(by_fund(&r, Fund::SelfPay), 22_700);
+}
+
+/// 전액 환불 — 지금 charge 가 0원이라 칸이 없어도 배분이 남지 않는다.
+#[test]
+fn 전액_환불한_칸은_배분이_남지_않는다() {
+    let after = student(vec![charge(2, 20, 강사료, 10_000)], Budget::of(30_000), Budget::none());
+    let r = settle_with_refunds(&after, &cfg(&[10, 20]), &[refund(1, 10, 강사료, 5_000, 5_000, 0)]).unwrap();
+    ok(&after, &r);
+    assert!(cell(&r, 1, 강사료).is_empty());
+    assert_eq!(by_fund(&r, Fund::Voucher), 10_000);
+}

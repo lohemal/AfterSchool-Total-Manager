@@ -146,7 +146,7 @@ function ProgramResult({
       head: '기간 사용 가능액',
       align: 'num',
       width: 120,
-      render: (r) => (r.budget ? won(r.budget.available) : <span className="muted">—</span>),
+      render: (r) => (r.budget ? (r.budget.unlimited ? '무제한' : won(r.budget.available)) : <span className="muted">—</span>),
     },
     {
       key: 'before',
@@ -160,7 +160,7 @@ function ProgramResult({
       head: '기간 잔액',
       align: 'num',
       width: 104,
-      render: (r) => (r.budget ? won(r.budget.periodLeft) : <span className="muted">—</span>),
+      render: (r) => (r.budget ? (r.budget.unlimited ? '—' : won(r.budget.periodLeft)) : <span className="muted">—</span>),
     },
     {
       key: 'annual',
@@ -174,7 +174,7 @@ function ProgramResult({
       head: '연간 잔액',
       align: 'num',
       width: 104,
-      render: (r) => (r.budget ? won(r.budget.annualLeft) : <span className="muted">—</span>),
+      render: (r) => (r.budget ? (r.budget.unlimited ? '—' : won(r.budget.annualLeft)) : <span className="muted">—</span>),
     },
   ]
 

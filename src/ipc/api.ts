@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SortSpec } from '@/lib/sortSpec'
 
 import type {
+  RefundFundInput,
+  RefundFundView,
   DreamEnter,
   DreamFileCheck,
   DreamKeyStatus,
@@ -44,6 +46,8 @@ import type {
   EnrollmentFilter,
   EnrollmentInput,
   ExportResult,
+  Ledger,
+  LedgerStudent,
   FeeReport,
   Fee,
   FeeDiffView,
@@ -379,6 +383,14 @@ export const api = {
   adjustmentConfirm: (ids: number[], mode: 'KEEP' | 'APPLY') =>
     invoke<number>('adjustment_confirm', { ids, mode }),
   adjustmentDelete: (ids: number[]) => invoke<number>('adjustment_delete', { ids }),
+  // ── 환불 재원 지정 (v0.1.13)
+  refundFundView: (adjustmentId: number) =>
+    invoke<RefundFundView>('refund_fund_view', { adjustmentId }),
+  refundFundSave: (adjustmentId: number, items: RefundFundInput[]) =>
+    invoke<RefundFundView>('refund_fund_save', { adjustmentId, items }),
+  /** 기록별 지원금 환불 합 [기록id, 이용권, 자유수강권] */
+  refundFundTotals: (workspaceId: number) =>
+    invoke<[number, number, number][]>('refund_fund_totals', { workspaceId }),
 
   // ── 차액 추가징수·환불 (v0.1.9)
   /** 금액을 고치고, 원하면 차액을 추가징수·환불로 남긴다. 한 트랜잭션이다 */
@@ -493,6 +505,20 @@ export const api = {
   dreamAllocation: (jobId: number, path: string) => invoke<DreamAllocation>('dream_allocation', { jobId, path }),
   dreamExport: (jobId: number, path: string, outPath: string, transferDate: string) =>
     invoke<DreamExport>('dream_export', { jobId, path, outPath, transferDate }),
+
+  // ── 지원금 사용 대장 (v0.1.13)
+  ledgerView: (yearId: number, program: ProgramCode, periodId: number | null) =>
+    invoke<Ledger>('ledger_view', { yearId, program, periodId }),
+  ledgerStudent: (yearId: number, program: ProgramCode, periodId: number | null, studentId: number) =>
+    invoke<LedgerStudent>('ledger_student', { yearId, program, periodId, studentId }),
+  ledgerSummaryExport: (yearId: number, program: ProgramCode, periodId: number | null) =>
+    invoke<ExportResult>('ledger_summary_export', { yearId, program, periodId }),
+  ledgerDetailExport: (
+    yearId: number,
+    program: ProgramCode,
+    periodId: number | null,
+    studentId: number | null,
+  ) => invoke<ExportResult>('ledger_detail_export', { yearId, program, periodId, studentId }),
 }
 
 export type { Eligibility, Student, Department, Workspace, Year }

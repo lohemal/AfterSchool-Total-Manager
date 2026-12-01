@@ -870,6 +870,15 @@ pub fn confirm(conn: &Connection, ids: &[i64], mode: &str) -> AppResult<i64> {
                       WHERE adjustment_id = ?1 AND item_code = ?2",
                     params![id, code, value],
                 )?;
+                // 환불액이 줄어 지정해 둔 지원금 몫보다 작아지면 그 항목의 재원 지정을
+                // 버린다 — 수익자 우선으로 돌아가고, 필요하면 사람이 다시 정한다.
+                conn.execute(
+                    "DELETE FROM billing_adjustment_fund
+                      WHERE adjustment_id = ?1 AND item_code = ?2
+                        AND (SELECT SUM(f.amount) FROM billing_adjustment_fund f
+                              WHERE f.adjustment_id = ?1 AND f.item_code = ?2) > ?3",
+                    params![id, code, value],
+                )?;
                 // 차액 기록이 있는 수강 건에서는, 이 기록이 방금 이 변화를 제 몫으로
                 // 가져갔으므로 형제 기록이 같은 변화를 다시 가져가지 못하게 한다.
                 // 차액 기록이 없는 수강 건은 v0.1.8 그대로 둔다 — 형제를 건드리지 않는다.
@@ -1191,6 +1200,11 @@ fn revert_and_delete(conn: &Connection, id: i64, items: &[CostItem], log_each: b
         }
     }
 
+    // 재원 지정을 먼저 지운다 — 기록이 남아 있을 때 지워야 트리거가 정산을 낡음으로 만든다.
+    conn.execute(
+        "DELETE FROM billing_adjustment_fund WHERE adjustment_id = ?1",
+        params![id],
+    )?;
     conn.execute("DELETE FROM billing_adjustment WHERE id = ?1", params![id])?;
     Ok(())
 }

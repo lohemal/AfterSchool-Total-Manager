@@ -448,7 +448,7 @@ function GrantCard({ program, periods }: { program: ProgramCode; periods: Period
                     )}
                   </td>
                   <td className="num">
-                    <b>{won(g.amount)}</b>
+                    <b>{g.unlimited ? '무제한' : won(g.amount)}</b>
                   </td>
                   <td className="left">{g.reason || <span className="muted">—</span>}</td>
                   <td>
@@ -511,6 +511,9 @@ function GrantModal({
   const [scope, setScope] = useState<string>('')
   const [amount, setAmount] = useState(0)
   const [reason, setReason] = useState('')
+  // 무제한은 자유수강권의 연간 예외에만 둔다
+  const [unlimited, setUnlimited] = useState(false)
+  const canUnlimited = program === 'FREE_VOUCHER' && scope === ''
 
   const save = useMutation({
     mutationFn: async () => {
@@ -519,8 +522,9 @@ function GrantModal({
         studentId,
         program,
         periodId: scope === '' ? null : Number(scope),
-        amount,
+        amount: canUnlimited && unlimited ? 0 : amount,
         reason,
+        unlimited: canUnlimited && unlimited,
       })
     },
     onSuccess: () => {
@@ -559,7 +563,13 @@ function GrantModal({
           </Select>
         </Field>
         <Field label="한도">
-          <MoneyInput value={amount} onValue={setAmount} />
+          {canUnlimited && (
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+              <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited(e.target.checked)} />
+              무제한
+            </label>
+          )}
+          {!(canUnlimited && unlimited) && <MoneyInput value={amount} onValue={setAmount} />}
         </Field>
         <Field label="사유">
           <Input value={reason} onChange={(e) => setReason(e.target.value)} />

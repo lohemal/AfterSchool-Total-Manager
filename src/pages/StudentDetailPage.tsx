@@ -425,11 +425,11 @@ function SupportPanel({ workspaceId, studentId }: { workspaceId: number; student
                   {s.state === 'OK' && <span className="tag tag--free">최신</span>}
                 </td>
                 <td>{b ? b.periodName || '연간' : blank}</td>
-                <td className="num">{b ? won(b.available) : blank}</td>
+                <td className="num">{b ? (b.unlimited ? '무제한' : won(b.available)) : blank}</td>
                 <td className="num">{b ? <b>{won(b.usedNow)}</b> : blank}</td>
-                <td className="num">{b ? won(b.periodLeft) : blank}</td>
+                <td className="num">{b ? (b.unlimited ? '—' : won(b.periodLeft)) : blank}</td>
                 <td className="num">{b ? won(b.annualUsed) : blank}</td>
-                <td className="num">{b ? won(b.annualLeft) : blank}</td>
+                <td className="num">{b ? (b.unlimited ? '—' : won(b.annualLeft)) : blank}</td>
               </tr>
             )
           })}

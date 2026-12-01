@@ -181,6 +181,22 @@ fn prior_usage(conn: &Connection, year_id: i64, exclude_ws: i64) -> AppResult<Us
     Ok(out)
 }
 
+/// 연간 '무제한' 예외를 가진 (학생, 제도) (v0.1.13).
+fn unlimited_grants(conn: &Connection, year_id: i64) -> AppResult<HashSet<(i64, String)>> {
+    let mut st = conn.prepare(
+        "SELECT student_id, program FROM support_grant
+          WHERE year_id = ?1 AND unlimited = 1 AND period_id IS NULL",
+    )?;
+    let rows = st
+        .query_map(params![year_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    Ok(rows)
+}
+
+/// 무제한 학생의 엔진 가용액. **엔진 안에서만** 쓴다 — 화면·Excel·스냅샷에는
+/// 이 숫자를 내보내지 않고 `unlimited` 로 적는다.
+const UNLIMITED_AVAILABLE: i64 = i64::MAX / 4;
+
 /// 학생별 예외 한도. 키는 `(학생, 제도, 기간id 또는 0=연간)`.
 fn grants(conn: &Connection, year_id: i64) -> AppResult<HashMap<(i64, String, i64), i64>> {
     let mut st = conn.prepare(
@@ -206,6 +222,7 @@ struct Ctx {
     policies: Vec<PolicyCtx>,
     usage: UsageMap,
     grants: HashMap<(i64, String, i64), i64>,
+    unlimited: HashSet<(i64, String)>,
     /// 다른 작업공간이 어느 기간에 속하는지 (제도별로 기간이 다를 수 있다)
     ws_list: Vec<(i64, String, String)>,
 }
@@ -225,6 +242,7 @@ impl Ctx {
             policies,
             usage: prior_usage(conn, ws.year_id, workspace_id)?,
             grants: grants(conn, ws.year_id)?,
+            unlimited: unlimited_grants(conn, ws.year_id)?,
             ws_list: year_workspaces(conn, ws.year_id)?,
         })
     }
@@ -308,6 +326,10 @@ impl Ctx {
             used_in_period_before,
             used_outside_before,
         )
+    }
+
+    fn is_unlimited(&self, student_id: i64, program: Program) -> bool {
+        self.unlimited.contains(&(student_id, program.code().to_string()))
     }
 
     /// 이 학생이 이 작업공간에서 그 제도의 자격을 가지는가.
@@ -771,20 +793,16 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
 
     let mut all_charges: Vec<ChargeUnit> = Vec::new();
     let mut all_allocs: Vec<settle::Alloc> = Vec::new();
-    let mut budgets: Vec<(i64, Program, support::Availability, i64)> = Vec::new();
+    let mut budgets: Vec<(i64, Program, support::Availability, i64, bool)> = Vec::new();
+
+    // 사람이 재원을 정한 환불 (v0.1.13). 없는 학생은 예전 엔진 그대로다.
+    let refunds = refund_units(conn, workspace_id, None)?;
+    // 전액 환불이라 지금 charge 가 하나도 없는 학생도 환불 전 배분은 있어야 한다 —
+    // 그러나 지금 낼 돈이 0원이면 정산할 것이 없으므로 여기에 넣지 않는다.
 
     for sid in &student_ids {
         let (grade, charges) = by_student.get(sid).expect("방금 넣었다");
-        let mut budget_of = HashMap::new();
-        for program in PROGRAMS {
-            let eligible = ctx.eligible(conn, *sid, *grade, program)?;
-            if eligible {
-                let a = ctx.availability(*sid, program);
-                budget_of.insert(program.code(), (Budget::of(a.available), Some(a)));
-            } else {
-                budget_of.insert(program.code(), (Budget::none(), None));
-            }
-        }
+        let budget_of = student_budget(conn, &ctx, *sid, *grade)?;
 
         let input = StudentInput {
             student_id: *sid,
@@ -792,7 +810,16 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
             voucher: budget_of[Program::Voucher.code()].0,
             free_voucher: budget_of[Program::FreeVoucher.code()].0,
         };
-        let result = settle::settle_student(&input, &cfg);
+        let result = match refunds.get(sid) {
+            None => settle::settle_student(&input, &cfg),
+            Some(units) => settle::settle_with_refunds(&input, &cfg, units).map_err(|e| {
+                AppError::invalid(format!(
+                    "환불 재원 지정이 지금 배분과 맞지 않습니다 ({}).\n{}\n[추가·취소 관리]에서 해당 환불의 재원을 다시 지정해 주세요.",
+                    student_name(conn, *sid),
+                    item_names(conn, &e)
+                ))
+            })?,
+        };
 
         // 학생 단위로도 불변식을 확인한다 — 어디서 깨졌는지 바로 알 수 있다
         settle::verify(&input.charges, &result.allocs).map_err(|e| {
@@ -801,8 +828,14 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
         })?;
 
         for program in PROGRAMS {
-            if let Some(a) = budget_of[program.code()].1 {
-                budgets.push((*sid, program, a, result.used.of(program)));
+            if let Some((mut a, unlimited)) = budget_of[program.code()].1 {
+                let used_now = result.used.of(program);
+                if unlimited {
+                    // 엔진용 큰 수를 스냅샷에 남기지 않는다
+                    a.available = used_now;
+                    a.capped_by_annual = false;
+                }
+                budgets.push((*sid, program, a, used_now, unlimited));
             }
         }
         all_charges.extend(charges.clone());
@@ -860,15 +893,15 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
         )?;
     }
 
-    for (sid, program, a, used_now) in &budgets {
+    for (sid, program, a, used_now, unlimited) in &budgets {
         let pol = ctx.policy(*program);
         let cur = pol.cur();
         conn.execute(
             "INSERT INTO settlement_budget
                (settlement_id, student_id, program, annual_limit, period_id, period_name,
                 period_limit, carryover, carry_in, used_prior_periods, used_in_period_before,
-                used_outside_before, used_all_before, capped_by_annual, available, used_now)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                used_outside_before, used_all_before, capped_by_annual, available, used_now, unlimited)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 settlement_id,
                 sid,
@@ -885,7 +918,8 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
                 a.used_all_before,
                 a.capped_by_annual as i64,
                 a.available,
-                used_now
+                used_now,
+                *unlimited as i64
             ],
         )?;
     }
@@ -905,6 +939,160 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
         total: all_allocs.iter().map(|a| a.amount).sum(),
         warnings: warnings.into_iter().cloned().collect(),
     })
+}
+
+/// 제도별 (엔진 예산, 스냅샷용 (가용액 계산, 무제한)).
+type BudgetOf = HashMap<&'static str, (Budget, Option<(support::Availability, bool)>)>;
+
+fn student_budget(conn: &Connection, ctx: &Ctx, sid: i64, grade: i64) -> AppResult<BudgetOf> {
+    let mut budget_of: BudgetOf = HashMap::new();
+    for program in PROGRAMS {
+        if ctx.eligible(conn, sid, grade, program)? {
+            let a = ctx.availability(sid, program);
+            let unlimited = ctx.is_unlimited(sid, program);
+            let engine = if unlimited { UNLIMITED_AVAILABLE } else { a.available };
+            budget_of.insert(program.code(), (Budget::of(engine), Some((a, unlimited))));
+        } else {
+            budget_of.insert(program.code(), (Budget::none(), None));
+        }
+    }
+    Ok(budget_of)
+}
+
+/// 재원을 정한 환불을 학생별 [`settle::RefundUnit`]으로 모은다 (v0.1.13).
+///
+/// 지원금 몫이 한 칸이라도 적힌 환불 기록만 들어온다. 그런 기록의 다른 항목은
+/// 전액 수익자 환불이다. `extra` 로 넘긴 기록은 지원금 몫이 없어도 넣는다 —
+/// 재원 지정 창이 '환불 전 배분'을 보여 주려고 쓴다.
+pub(crate) fn refund_units(
+    conn: &Connection,
+    workspace_id: i64,
+    extra: Option<i64>,
+) -> AppResult<HashMap<i64, Vec<settle::RefundUnit>>> {
+    let mut st = conn.prepare(
+        "SELECT a.student_id, a.enrollment_id, a.department_id, m.item_code, m.amount,
+                COALESCE((SELECT f.amount FROM billing_adjustment_fund f
+                           WHERE f.adjustment_id = a.id AND f.item_code = m.item_code
+                             AND f.fund = 'VOUCHER'), 0),
+                COALESCE((SELECT f.amount FROM billing_adjustment_fund f
+                           WHERE f.adjustment_id = a.id AND f.item_code = m.item_code
+                             AND f.fund = 'FREE_VOUCHER'), 0)
+           FROM billing_adjustment a
+           JOIN billing_adjustment_amount m ON m.adjustment_id = a.id
+          WHERE a.workspace_id = ?1 AND a.kind = 'REFUND' AND m.amount > 0
+            AND (a.id = ?2
+                 OR EXISTS (SELECT 1 FROM billing_adjustment_fund f WHERE f.adjustment_id = a.id))
+          ORDER BY a.id, m.item_code",
+    )?;
+    let rows = st
+        .query_map(params![workspace_id, extra.unwrap_or(0)], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                settle::RefundUnit {
+                    enrollment_id: r.get(1)?,
+                    department_id: r.get(2)?,
+                    item_code: r.get(3)?,
+                    total: r.get(4)?,
+                    voucher: r.get(5)?,
+                    free_voucher: r.get(6)?,
+                },
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut out: HashMap<i64, Vec<settle::RefundUnit>> = HashMap::new();
+    for (sid, u) in rows {
+        let list = out.entry(sid).or_default();
+        // 같은 칸의 환불이 여럿이면 하나로 더한다
+        match list
+            .iter_mut()
+            .find(|x| x.enrollment_id == u.enrollment_id && x.item_code == u.item_code)
+        {
+            Some(x) => {
+                x.total += u.total;
+                x.voucher += u.voucher;
+                x.free_voucher += u.free_voucher;
+            }
+            None => list.push(u),
+        }
+    }
+    Ok(out)
+}
+
+/// 한 학생의 이번 작업공간 charge (0원 제외).
+fn student_charges(conn: &Connection, workspace_id: i64, sid: i64) -> AppResult<Vec<ChargeUnit>> {
+    let mut st = conn.prepare(
+        "SELECT e.id, e.department_id, c.item_code, c.amount
+           FROM enrollment e JOIN charge c ON c.enrollment_id = e.id
+          WHERE e.workspace_id = ?1 AND e.student_id = ?2 AND c.amount > 0",
+    )?;
+    let rows = st
+        .query_map(params![workspace_id, sid], |r| {
+            Ok(ChargeUnit {
+                enrollment_id: r.get(0)?,
+                department_id: r.get(1)?,
+                item_code: r.get(2)?,
+                amount: r.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// 환불 기록 하나의 **환불 전** 항목별 재원 금액 (재원 지정 창의 기준·검증용).
+///
+/// 정산과 똑같은 엔진으로, 지금 charge 에 (이 기록 + 재원을 정한 다른 환불)을
+/// 되돌려 더한 금액을 배분해 본다. 결과는 `(항목코드, 환불 전 재원별 금액)`.
+pub(crate) fn pre_refund_funds(
+    conn: &Connection,
+    adjustment_id: i64,
+) -> AppResult<Vec<(String, settle::UnitFunds)>> {
+    let (workspace_id, sid, enrollment_id): (i64, i64, i64) = conn.query_row(
+        "SELECT workspace_id, student_id, enrollment_id FROM billing_adjustment WHERE id = ?1",
+        params![adjustment_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let ctx = Ctx::load(conn, workspace_id)?;
+    let grade: i64 =
+        conn.query_row("SELECT grade FROM student WHERE id = ?1", params![sid], |r| r.get(0))?;
+    let budget_of = student_budget(conn, &ctx, sid, grade)?;
+    let cfg = Config::new(
+        load_program_order(conn)?,
+        &repo::priority::dept_order(conn, workspace_id)?,
+        &repo::priority::item_order(conn, workspace_id)?,
+    );
+    let input = StudentInput {
+        student_id: sid,
+        charges: student_charges(conn, workspace_id, sid)?,
+        voucher: budget_of[Program::Voucher.code()].0,
+        free_voucher: budget_of[Program::FreeVoucher.code()].0,
+    };
+    let units = refund_units(conn, workspace_id, Some(adjustment_id))?
+        .remove(&sid)
+        .unwrap_or_default();
+    let pre = settle::settle_student(&settle::pre_refund_input(&input, &units), &cfg);
+    let items = repo::cost_items(conn)?;
+    Ok(items
+        .iter()
+        .map(|it| (it.code.clone(), settle::unit_funds(&pre.allocs, enrollment_id, &it.code)))
+        .collect())
+}
+
+fn student_name(conn: &Connection, sid: i64) -> String {
+    conn.query_row("SELECT name FROM student WHERE id = ?1", params![sid], |r| {
+        r.get::<_, String>(0)
+    })
+    .unwrap_or_default()
+}
+
+/// 엔진 오류 문장의 항목코드를 항목 이름으로 바꾼다.
+fn item_names(conn: &Connection, msg: &str) -> String {
+    let mut out = msg.to_string();
+    if let Ok(items) = repo::cost_items(conn) {
+        for it in items {
+            out = out.replace(&it.code, &it.name);
+        }
+    }
+    out
 }
 
 fn load_program_order(conn: &Connection) -> AppResult<Vec<Program>> {
@@ -1338,7 +1526,7 @@ pub(crate) fn budget_map(
     let mut st = conn.prepare(
         "SELECT student_id, annual_limit, period_name, period_limit, carryover, carry_in,
                 used_prior_periods, used_in_period_before, used_all_before, capped_by_annual,
-                available, used_now
+                available, used_now, unlimited
            FROM settlement_budget WHERE settlement_id = ?1 AND program = ?2",
     )?;
     let rows = st
@@ -1366,6 +1554,7 @@ pub(crate) fn budget_map(
                     period_left: available - used_now,
                     annual_used: used_all_before + used_now,
                     annual_left: annual_limit - (used_all_before + used_now),
+                    unlimited: r.get::<_, i64>(12)? == 1,
                 },
             ))
         })?

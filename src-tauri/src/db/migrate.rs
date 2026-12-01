@@ -113,6 +113,14 @@ const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../../migrations/011_dream_grades_item_order.sql"),
         fk_off: false,
     },
+    // 재원별 환불(새 표 + 작업공간 자료판 트리거) · 자유수강권 무제한(열 추가 둘).
+    // 기존 표의 자료는 건드리지 않는다.
+    Migration {
+        version: 12,
+        name: "012_refund_fund_unlimited",
+        sql: include_str!("../../migrations/012_refund_fund_unlimited.sql"),
+        fk_off: false,
+    },
 ];
 
 pub fn latest_version() -> i32 {

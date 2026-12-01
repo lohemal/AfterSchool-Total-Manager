@@ -406,3 +406,28 @@ pub fn adjustment_batch_delete_preview(
         repo::adjustment::batch_delete_preview(c, batch_id, &items)
     })
 }
+
+// ─────────────────────────────────── 환불 재원 지정 (v0.1.13)
+
+#[tauri::command]
+pub fn refund_fund_view(
+    db: State<'_, Db>,
+    adjustment_id: i64,
+) -> AppResult<repo::refund_fund::RefundFundView> {
+    db.read(|c| repo::refund_fund::view(c, adjustment_id))
+}
+
+#[tauri::command]
+pub fn refund_fund_save(
+    db: State<'_, Db>,
+    adjustment_id: i64,
+    items: Vec<repo::refund_fund::RefundFundInput>,
+) -> AppResult<repo::refund_fund::RefundFundView> {
+    db.write(|c| repo::refund_fund::save(c, adjustment_id, &items))
+}
+
+/// 기록별 지원금 환불 합 `[기록id, 이용권, 자유수강권]`.
+#[tauri::command]
+pub fn refund_fund_totals(db: State<'_, Db>, workspace_id: i64) -> AppResult<Vec<(i64, i64, i64)>> {
+    db.read(|c| repo::refund_fund::totals(c, workspace_id))
+}

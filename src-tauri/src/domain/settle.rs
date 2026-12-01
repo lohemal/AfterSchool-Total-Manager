@@ -258,6 +258,148 @@ pub fn settle_student(input: &StudentInput, cfg: &Config) -> StudentResult {
     StudentResult { allocs: out, used }
 }
 
+// ─────────────────────────────────────────────── 재원별 환불 (v0.1.13)
+
+/// 사람이 재원을 정한 환불 한 칸 — (수강 × 항목).
+///
+/// `total`은 이 칸의 환불액(이미 charge에서 빠졌다), `voucher`·`free_voucher`는
+/// 그 가운데 지원금에서 돌려준 몫이다. 수익자 몫은 `total − voucher − free_voucher`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefundUnit {
+    pub enrollment_id: i64,
+    pub department_id: i64,
+    pub item_code: String,
+    pub total: i64,
+    pub voucher: i64,
+    pub free_voucher: i64,
+}
+
+/// 환불 전 배분에서 한 칸의 재원별 금액.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnitFunds {
+    /// 수익자(SELF_PAY + VOUCHER_OVER)
+    pub self_pay: i64,
+    pub voucher: i64,
+    pub free_voucher: i64,
+}
+
+fn is_self(f: Fund) -> bool {
+    matches!(f, Fund::SelfPay | Fund::VoucherOver)
+}
+
+/// 한 칸의 재원별 합계.
+pub fn unit_funds(allocs: &[Alloc], enrollment_id: i64, item_code: &str) -> UnitFunds {
+    let mut out = UnitFunds::default();
+    for a in allocs
+        .iter()
+        .filter(|a| a.enrollment_id == enrollment_id && a.item_code == item_code)
+    {
+        match a.fund {
+            Fund::Voucher => out.voucher += a.amount,
+            Fund::FreeVoucher => out.free_voucher += a.amount,
+            _ => out.self_pay += a.amount,
+        }
+    }
+    out
+}
+
+/// 환불하기 **전** charge — 지금 charge 에 재원을 정한 환불액을 되돌려 더한다.
+pub fn pre_refund_input(input: &StudentInput, refunds: &[RefundUnit]) -> StudentInput {
+    let mut pre = input.clone();
+    for r in refunds.iter().filter(|r| r.total > 0) {
+        match pre
+            .charges
+            .iter_mut()
+            .find(|c| c.enrollment_id == r.enrollment_id && c.item_code == r.item_code)
+        {
+            Some(c) => c.amount += r.total,
+            // 전액 환불이면 지금 charge 가 0원이라 정산 대상에 없다
+            None => pre.charges.push(ChargeUnit {
+                enrollment_id: r.enrollment_id,
+                department_id: r.department_id,
+                item_code: r.item_code.clone(),
+                amount: r.total,
+            }),
+        }
+    }
+    pre
+}
+
+/// 재원을 정한 환불이 있는 학생의 정산.
+///
+/// ```text
+/// 1) 환불 전 charge(지금 charge + 환불액)로 평소처럼 배분한다   ← 기존 엔진 그대로
+/// 2) 환불한 칸에서 사람이 정한 만큼 재원별로 뺀다
+///      이용권     −= 이용권 환불
+///      자유수강권 −= 자유수강권 환불
+///      수익자     −= 총 환불 − 지원금 환불
+/// ```
+///
+/// 총액은 charge 쪽에서 한 번만 줄었다. 여기서는 그 감소를 어느 재원의 감소로
+/// 볼지만 정하므로, 결과의 합은 언제나 지금 charge 와 같다 (`verify`로 확인한다).
+/// 환불하지 않은 칸은 1)의 배분을 그대로 쓴다. 지원금 환불로 빈 몫을 다른 칸에
+/// 다시 채우지 않는다 — 방과후드림이 그 돈을 실제로 돌려주었기 때문이다.
+///
+/// 사람이 정한 몫이 환불 전 그 재원의 금액보다 크면 오류다.
+pub fn settle_with_refunds(
+    input: &StudentInput,
+    cfg: &Config,
+    refunds: &[RefundUnit],
+) -> Result<StudentResult, String> {
+    let pre_input = pre_refund_input(input, refunds);
+    let pre = settle_student(&pre_input, cfg);
+    let mut allocs = pre.allocs;
+
+    for r in refunds {
+        if r.voucher < 0 || r.free_voucher < 0 || r.total < 0 {
+            return Err("환불액은 0원 이상이어야 합니다.".into());
+        }
+        let self_refund = r.total - r.voucher - r.free_voucher;
+        if self_refund < 0 {
+            return Err(format!(
+                "{} 지원금 환불액이 총 환불액보다 많습니다.",
+                r.item_code
+            ));
+        }
+        let have = unit_funds(&allocs, r.enrollment_id, &r.item_code);
+        for (want, had, what) in [
+            (r.voucher, have.voucher, "방과후 이용권"),
+            (r.free_voucher, have.free_voucher, "자유수강권"),
+            (self_refund, have.self_pay, "수익자 부담금"),
+        ] {
+            if want > had {
+                return Err(format!(
+                    "{} {what} 환불액({want}원)이 환불 전 {what} 금액({had}원)보다 많습니다.",
+                    r.item_code
+                ));
+            }
+        }
+        let mut take = |pred: &dyn Fn(Fund) -> bool, mut amount: i64| {
+            for a in allocs.iter_mut().filter(|a| {
+                a.enrollment_id == r.enrollment_id && a.item_code == r.item_code && pred(a.fund)
+            }) {
+                let d = amount.min(a.amount);
+                a.amount -= d;
+                amount -= d;
+            }
+        };
+        take(&|f| f == Fund::Voucher, r.voucher);
+        take(&|f| f == Fund::FreeVoucher, r.free_voucher);
+        take(&is_self, self_refund);
+    }
+    allocs.retain(|a| a.amount > 0);
+
+    let mut used = Used::default();
+    for a in &allocs {
+        match a.fund {
+            Fund::Voucher => used.voucher += a.amount,
+            Fund::FreeVoucher => used.free_voucher += a.amount,
+            _ => {}
+        }
+    }
+    Ok(StudentResult { allocs, used })
+}
+
 /// 불변식 검사 — `Σ 배분액 == charge.amount`가 모든 칸에서 성립하는가.
 ///
 /// 정산을 저장하기 **전에** 부른다. 어긋나면 아무것도 저장하지 않는다.

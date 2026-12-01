@@ -8,7 +8,7 @@ use rusqlite::Connection;
 
 use crate::db::{migrate, Db};
 use crate::domain::Program;
-use crate::model::{DepartmentInput, EligibilityInput, EnrollmentInput, Fee, GrantInput, StudentInput, WorkspaceInput};
+use crate::model::{DepartmentInput, EligibilityInput, EnrollmentInput, Fee, StudentInput, WorkspaceInput};
 use crate::repo;
 
 fn tmp_dir(tag: &str) -> std::path::PathBuf {
@@ -98,23 +98,31 @@ fn v8_with_settlement(path: &std::path::Path) -> i64 {
                     },
                 )
                 .unwrap();
-                repo::policy::grant_save(
-                    &c,
-                    year,
-                    &GrantInput {
-                        student_id: s,
-                        program: p.code().into(),
-                        period_id: None,
-                        amount: limit,
-                        reason: Some("시험".into()),
-                    },
+                // 옛 스키마(unlimited 열 없음)에 직접 넣는다 — 지금 grant_save 는 012 열을 쓴다.
+                c.execute(
+                    "INSERT INTO support_grant (year_id, student_id, program, period_id, amount, reason)
+                     VALUES (?1, ?2, ?3, NULL, ?4, '시험')",
+                    rusqlite::params![year, s, p.code(), limit],
                 )
                 .unwrap();
             }
         }
     }
+    // 지금 정산 코드는 012 의 열 · 표를 쓴다. 잠깐 붙여 정산을 만든 뒤 떼어 내 옛 스키마로 돌린다.
+    c.execute_batch(
+        "ALTER TABLE support_grant ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE settlement_budget ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0;
+         CREATE TABLE billing_adjustment_fund (adjustment_id INTEGER, item_code TEXT, fund TEXT, amount INTEGER);",
+    )
+    .unwrap();
     repo::settle::generate(&c, ws).unwrap();
     assert_eq!(repo::settle::status(&c, ws).unwrap().state, "FRESH");
+    c.execute_batch(
+        "ALTER TABLE support_grant DROP COLUMN unlimited;
+         ALTER TABLE settlement_budget DROP COLUMN unlimited;
+         DROP TABLE billing_adjustment_fund;",
+    )
+    .unwrap();
     ws
 }
 
@@ -123,7 +131,7 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
     let tables: Vec<String> = c
         .prepare(
             "SELECT name FROM sqlite_master
-              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' AND name <> 'billing_adjustment_fund' ORDER BY name",
         )
         .unwrap()
         .query_map([], |r| r.get(0))
@@ -132,7 +140,16 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
         .unwrap();
     let mut out = Vec::new();
     for t in tables {
-        let mut st = c.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
+        // 012 가 덧붙인 unlimited 열은 견주지 않는다(새 열 · 기본값 0).
+        let cols: Vec<String> = c
+            .prepare(&format!("SELECT name FROM pragma_table_info('{t}') WHERE name <> 'unlimited'"))
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let list = cols.iter().map(|x| format!("\"{x}\"")).collect::<Vec<_>>().join(",");
+        let mut st = c.prepare(&format!("SELECT {list} FROM \"{t}\"")).unwrap();
         let n = st.column_count();
         let mut rows = st.query([]).unwrap();
         let mut lines = Vec::new();
@@ -146,7 +163,8 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
         lines.sort();
         out.push(format!("{t}={}", lines.join("\n")));
     }
-    out.push(repo::settle::status(c, ws).unwrap().state);
+    // 정산 상태는 열고 난 뒤 따로 FRESH 를 확인한다(옛 스키마에서는 지금 코드로 상태를 물을 수 없다).
+    let _ = ws;
     out
 }
 
@@ -296,8 +314,8 @@ fn 열면_011_이_적용되고_기존_방과후드림_자료와_정산은_그대
 
     let db = Db::open(&path).unwrap();
     db.read(|c| {
-        assert_eq!(migrate::current_version(c)?, 11);
-        assert_eq!(migrate::latest_version(), 11);
+        assert_eq!(migrate::current_version(c)?, migrate::latest_version());
+        assert!(migrate::latest_version() >= 11);
         assert_eq!(fingerprint(c, ws), before, "기존 표 · 자료판 · 정산 상태가 바뀌었다");
         assert_eq!(repo::settle::status(c, ws)?.state, "FRESH");
         let after = dream_counts(c);

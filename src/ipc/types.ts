@@ -396,6 +396,8 @@ export interface BudgetView {
   periodLeft: number
   annualUsed: number
   annualLeft: number
+  /** 무제한 지원 (v0.1.13) — 참이면 한도·잔액 숫자를 보이지 않는다 */
+  unlimited: boolean
 }
 
 export interface SelfPayRow {
@@ -458,6 +460,8 @@ export interface Grant {
   periodName: string
   amount: number
   reason: string
+  /** 무제한 (v0.1.13) */
+  unlimited: boolean
 }
 
 export interface GrantInput {
@@ -466,6 +470,8 @@ export interface GrantInput {
   periodId: number | null
   amount: number
   reason?: string
+  /** 무제한 (v0.1.13) — 연간 예외에만 */
+  unlimited?: boolean
 }
 
 // ─────────────────────────────────────────────── Phase 4 — 행정자료
@@ -1355,4 +1361,113 @@ export interface DreamExport {
   appliedGrades: number[]
   historySaved: boolean
   historyError: string | null
+}
+
+// ─────────────────────────────────────────────── 지원금 사용 대장 (v0.1.13)
+
+export interface LedgerPeriod {
+  id: number
+  seq: number
+  name: string
+  startDate: string
+  endDate: string
+  limitAmount: number
+}
+
+export interface LedgerColumn {
+  workspaceId: number
+  name: string
+  startDate: string
+  endDate: string
+  /** `FRESH` | `STALE_*` | `NONE` */
+  state: string
+}
+
+export interface LedgerRow {
+  studentId: number
+  grade: number
+  classNo: string
+  studentNo: number
+  name: string
+  eligible: boolean
+  /** columns 와 같은 차례 */
+  usage: number[]
+  total: number
+  /** 무제한이면 null */
+  limit: number | null
+  remaining: number | null
+  unlimited: boolean
+}
+
+export interface Ledger {
+  program: ProgramCode
+  programLabel: string
+  hasPolicy: boolean
+  carryover: boolean
+  periods: LedgerPeriod[]
+  periodId: number | null
+  periodName: string
+  columns: LedgerColumn[]
+  rows: LedgerRow[]
+  stale: string[]
+}
+
+export interface LedgerLine {
+  studentId: number
+  grade: number
+  classNo: string
+  studentNo: number
+  name: string
+  workspaceId: number
+  workspaceName: string
+  deptLabel: string
+  itemCode: string
+  itemName: string
+  amount: number
+}
+
+export interface LedgerFlow {
+  workspaceId: number
+  workspaceName: string
+  before: number
+  used: number
+  cumulative: number
+  remaining: number | null
+}
+
+export interface LedgerStudent {
+  row: LedgerRow
+  flows: LedgerFlow[]
+  lines: LedgerLine[]
+}
+
+// ─────────────────────────────────────────────── 환불 재원 지정 (v0.1.13)
+
+export interface RefundFundItem {
+  itemCode: string
+  itemName: string
+  /** 이 항목의 총 환불액 */
+  refund: number
+  /** 환불 전 재원별 금액 (지금 자료로 다시 계산) */
+  preSelfPay: number
+  preVoucher: number
+  preFreeVoucher: number
+  /** 지금 지정된 재원별 환불액 */
+  selfPay: number
+  voucher: number
+  freeVoucher: number
+}
+
+export interface RefundFundView {
+  adjustmentId: number
+  studentLabel: string
+  deptLabel: string
+  customized: boolean
+  items: RefundFundItem[]
+}
+
+export interface RefundFundInput {
+  itemCode: string
+  voucher: number
+  freeVoucher: number
 }

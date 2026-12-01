@@ -163,6 +163,7 @@ impl S {
                     c,
                     self.year,
                     &GrantInput {
+                        unlimited: false,
                         student_id: student,
                         program: program.code().into(),
                         period_id,

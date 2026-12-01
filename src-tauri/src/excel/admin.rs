@@ -311,14 +311,17 @@ pub fn write_program(
                     } else {
                         b.period_name.clone()
                     });
-                    row.push(b.annual_limit.to_string());
-                    row.push(b.period_limit.to_string());
+                    // 무제한(v0.1.13)은 한도 칸에 '무제한', 잔액 칸에 '-'
+                    let lim = |v: i64| if b.unlimited { "무제한".to_string() } else { v.to_string() };
+                    let left = |v: i64| if b.unlimited { "-".to_string() } else { v.to_string() };
+                    row.push(lim(b.annual_limit));
+                    row.push(lim(b.period_limit));
                     row.push(b.carry_in.to_string());
                     row.push(b.used_in_period_before.to_string());
                     row.push(b.used_now.to_string());
-                    row.push(b.period_left.to_string());
+                    row.push(left(b.period_left));
                     row.push(b.annual_used.to_string());
-                    row.push(b.annual_left.to_string());
+                    row.push(left(b.annual_left));
                 }
                 None => {
                     row.push(String::new());

@@ -14,6 +14,7 @@ pub mod fee_report;
 pub mod enrollment;
 pub mod policy;
 pub mod proposal;
+pub mod refund_fund;
 pub mod priority;
 pub mod setting;
 pub mod settle;
@@ -21,6 +22,7 @@ pub mod settle_detail;
 pub mod student;
 pub mod workspace_copy;
 pub mod year;
+pub mod ledger;
 
 use rusqlite::Connection;
 
@@ -103,3 +105,6 @@ mod revert_tests;
 
 #[cfg(test)]
 mod settle_detail_tests;
+
+#[cfg(test)]
+mod ledger_tests;

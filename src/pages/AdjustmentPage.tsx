@@ -20,7 +20,7 @@ import { todayISO } from '@/components/AdjustmentToggle'
 import { cmp, DataTable, type Column } from '@/components/DataTable'
 import { Confirm, Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
-import { Button, Card, Empty, Field, Input, Notice, Search, Select } from '@/components/ui'
+import { Button, Card, Empty, Field, Input, MoneyInput, Notice, Search, Select } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
 import type {
   Adjustment,
@@ -29,6 +29,7 @@ import type {
   AdjustmentReport,
   AdjustmentSource,
   BillingBatch,
+  RefundFundItem,
   StudentSumRow,
 } from '@/ipc/types'
 import { batchRevertSentence, revertSentence, revertShift, SOURCE_TEXT } from '@/lib/delta'
@@ -424,6 +425,7 @@ export function AdjustmentPage() {
           items={items}
           onClose={() => setDetail(null)}
           onRemove={(a) => setRemoving(a)}
+          workspaceId={wsId}
         />
       )}
 
@@ -463,6 +465,7 @@ function DetailModal({
   items,
   onClose,
   onRemove,
+  workspaceId,
 }: {
   kind: string
   row: StudentSumRow
@@ -470,9 +473,17 @@ function DetailModal({
   items: { code: string; name: string }[]
   onClose: () => void
   onRemove: (a: Adjustment) => void
+  workspaceId: number | null
 }) {
   const feeOf = (a: Adjustment, code: string) =>
     a.fees.find((f) => f.itemCode === code)?.amount ?? 0
+  const [funding, setFunding] = useState<Adjustment | null>(null)
+  const fundTotals = useQuery({
+    queryKey: ['refund-fund-totals', workspaceId],
+    queryFn: () => api.refundFundTotals(workspaceId!),
+    enabled: workspaceId != null && rows.some((a) => a.kind === 'REFUND'),
+  })
+  const fundOf = (id: number) => fundTotals.data?.find((t) => t[0] === id)
 
   return (
     <Modal wide title={`${studentLabel(row)} — 부서별 ${kind}`} onClose={onClose}>
@@ -522,8 +533,26 @@ function DetailModal({
                 <td>
                   <span className="tag tag--plain">{SOURCE_TEXT[a.source] ?? a.source}</span>
                 </td>
-                <td className="left">{a.note || <span className="muted">—</span>}</td>
-                <td>
+                <td className="left">
+                  {a.note || <span className="muted">—</span>}
+                  {a.kind === 'REFUND' && fundOf(a.id) && (
+                    <div className="hint" style={{ marginTop: 2 }}>
+                      재원 지정 · 수익자 {won(a.total - fundOf(a.id)![1] - fundOf(a.id)![2])}
+                      {fundOf(a.id)![1] > 0 && ` · 이용권 ${won(fundOf(a.id)![1])}`}
+                      {fundOf(a.id)![2] > 0 && ` · 자유수강권 ${won(fundOf(a.id)![2])}`}
+                    </div>
+                  )}
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {a.kind === 'REFUND' && a.total > 0 && (
+                    <Button
+                      small
+                      onClick={() => setFunding(a)}
+                      title="방과후드림 환불 결과에 맞춰 수익자 · 이용권 · 자유수강권별 환불액을 정합니다"
+                    >
+                      재원
+                    </Button>
+                  )}{' '}
                   {/* 부서 일괄 기록도 한 건씩 지울 수 있다 — 18명 가운데 1명만 잘못된
                       경우가 있다. 남은 기록은 묶음 번호를 그대로 지녀, 왜 함께
                       생겼는지는 [일괄 조정]에서 계속 보인다. 통째로 지우려면 거기서 한다. */}
@@ -611,6 +640,167 @@ function DetailModal({
         )}
         금액을 고치려면 [수강 관리 › 수강생 명단]에서 하세요. 여기 금액은 저절로 따라
         바뀌지 않고, 달라지면 확인을 구합니다.
+      </div>
+      {funding && <RefundFundModal target={funding} onClose={() => setFunding(null)} />}
+    </Modal>
+  )
+}
+
+/**
+ * 환불 재원 지정 (v0.1.13).
+ *
+ * 항목마다 이용권 · 자유수강권 환불액을 적으면 수익자 환불액은 `환불액 − 지원금 몫`
+ * 으로 저절로 정해진다 — 그래서 재원 합계는 언제나 총 환불액과 같다. 지정하지
+ * 않으면 수익자 우선(예전 그대로)이다. 저장하면 이 작업공간 정산이 낡음이 된다.
+ */
+export function defaultSplit(it: RefundFundItem): { voucher: number; freeVoucher: number } {
+  // 수익자 우선 → 남으면 이용권 → 자유수강권 (환불 전 재원 금액 안에서)
+  let left = it.refund - Math.min(it.refund, it.preSelfPay)
+  const voucher = Math.min(left, it.preVoucher)
+  left -= voucher
+  const freeVoucher = Math.min(left, it.preFreeVoucher)
+  return { voucher, freeVoucher }
+}
+
+export function splitProblem(it: RefundFundItem, voucher: number, freeVoucher: number): string | null {
+  const self = it.refund - voucher - freeVoucher
+  if (voucher < 0 || freeVoucher < 0) return '음수는 넣을 수 없습니다.'
+  if (self < 0) return `지원금 환불액이 총 환불액 ${won(it.refund)}원을 넘습니다.`
+  if (voucher > it.preVoucher) return `이용권 사용액 ${won(it.preVoucher)}원보다 많습니다.`
+  if (freeVoucher > it.preFreeVoucher) return `자유수강권 사용액 ${won(it.preFreeVoucher)}원보다 많습니다.`
+  if (self > it.preSelfPay) return `수익자 부담금 ${won(it.preSelfPay)}원보다 많이 환불합니다.`
+  return null
+}
+
+function RefundFundModal({ target, onClose }: { target: Adjustment; onClose: () => void }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const view = useQuery({
+    queryKey: ['refund-fund', target.id],
+    queryFn: () => api.refundFundView(target.id),
+  })
+  const [edit, setEdit] = useState<Record<string, { voucher: number; freeVoucher: number }>>({})
+  const items = view.data?.items ?? []
+  const valueOf = (it: RefundFundItem) =>
+    edit[it.itemCode] ??
+    (view.data?.customized ? { voucher: it.voucher, freeVoucher: it.freeVoucher } : defaultSplit(it))
+  const set = (it: RefundFundItem, patch: Partial<{ voucher: number; freeVoucher: number }>) =>
+    setEdit((e) => ({ ...e, [it.itemCode]: { ...valueOf(it), ...patch } }))
+
+  const rowsCalc = items.map((it) => {
+    const v = valueOf(it)
+    return { it, ...v, self: it.refund - v.voucher - v.freeVoucher, problem: splitProblem(it, v.voucher, v.freeVoucher) }
+  })
+  const sum = (f: (r: (typeof rowsCalc)[number]) => number) => rowsCalc.reduce((s, r) => s + f(r), 0)
+  const bad = rowsCalc.some((r) => r.problem)
+  const hasVoucher = items.some((it) => it.preVoucher > 0)
+  const hasFree = items.some((it) => it.preFreeVoucher > 0)
+
+  const save = useMutation({
+    mutationFn: (reset: boolean) =>
+      api.refundFundSave(
+        target.id,
+        rowsCalc.map((r) => ({
+          itemCode: r.it.itemCode,
+          voucher: reset ? 0 : r.voucher,
+          freeVoucher: reset ? 0 : r.freeVoucher,
+        })),
+      ),
+    onSuccess: () => {
+      toast.ok('환불 재원을 저장했습니다. 정산 데이터를 다시 생성해 주세요.')
+      void qc.invalidateQueries()
+      onClose()
+    },
+    onError: (e) => toast.bad(errorMessage(e)),
+  })
+
+  return (
+    <Modal
+      wide
+      title={`환불 재원 지정 — ${target.studentLabelAt} / ${target.deptLabel}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>닫기</Button>
+          {view.data?.customized && (
+            <Button disabled={save.isPending} onClick={() => save.mutate(true)}
+              title="지정을 지우고 수익자 우선(기본값)으로 되돌립니다">
+              기본값(수익자 우선)으로
+            </Button>
+          )}
+          <Button variant="primary" disabled={bad || save.isPending || !view.data} onClick={() => save.mutate(false)}>
+            저장
+          </Button>
+        </>
+      }
+    >
+      {view.isError && <Notice tone="bad">{errorMessage(view.error)}</Notice>}
+      <div style={{ marginBottom: 8 }}>
+        총 환불액 <b>{won(target.total)}원</b>
+        {view.data && !view.data.customized && <span className="tag tag--plain" style={{ marginLeft: 8 }}>기본값 · 수익자 우선</span>}
+      </div>
+      <div className="tableWrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th style={{ width: 90 }}>항목</th>
+              <th className="num">총 환불</th>
+              <th className="num">수익자 부담금</th>
+              <th className="num">방과후 이용권</th>
+              <th className="num">자유수강권</th>
+              <th className="left">확인</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rowsCalc.map((r) => (
+              <tr key={r.it.itemCode}>
+                <td>{r.it.itemName}</td>
+                <td className="num"><b>{won(r.it.refund)}</b></td>
+                <td className="num">
+                  {won(r.self)}
+                  <div className="hint">환불 전 {won(r.it.preSelfPay)}</div>
+                </td>
+                <td className="num">
+                  <MoneyInput
+                    value={r.voucher}
+                    disabled={r.it.preVoucher === 0 && r.voucher === 0}
+                    onValue={(n) => set(r.it, { voucher: n })}
+                    style={{ width: 100 }}
+                  />
+                  <div className="hint">환불 전 {won(r.it.preVoucher)}</div>
+                </td>
+                <td className="num">
+                  <MoneyInput
+                    value={r.freeVoucher}
+                    disabled={r.it.preFreeVoucher === 0 && r.freeVoucher === 0}
+                    onValue={(n) => set(r.it, { freeVoucher: n })}
+                    style={{ width: 100 }}
+                  />
+                  <div className="hint">환불 전 {won(r.it.preFreeVoucher)}</div>
+                </td>
+                <td className="left">
+                  {r.problem ? <span style={{ color: 'var(--red-600)' }}>{r.problem}</span> : <span className="muted">✓</span>}
+                </td>
+              </tr>
+            ))}
+            <tr style={{ background: 'var(--blue-50)' }}>
+              <td><b>합계</b></td>
+              <td className="num"><b>{won(sum((r) => r.it.refund))}</b></td>
+              <td className="num"><b>{won(sum((r) => r.self))}</b></td>
+              <td className="num"><b>{won(sum((r) => r.voucher))}</b></td>
+              <td className="num"><b>{won(sum((r) => r.freeVoucher))}</b></td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="hint" style={{ marginTop: 10, lineHeight: 1.8 }}>
+        방과후드림의 실제 환불 결과에 맞춰 <b>이용권 · 자유수강권 환불액</b>을 적으세요. 수익자
+        환불액은 나머지로 저절로 정해집니다.
+        {!hasVoucher && !hasFree && ' 이 학생은 환불 전 지원금 사용액이 없어 수익자 환불만 됩니다.'}
+        <br />
+        저장하면 이 작업공간의 정산이 <b>재정산 필요</b>가 되고, 다시 정산하면 재원별 배분과
+        지원금 사용 대장에 반영됩니다. 기록을 지우면 재원 지정도 함께 지워집니다.
       </div>
     </Modal>
   )

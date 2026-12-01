@@ -137,6 +137,9 @@ pub fn run() {
             commands::enrollment::adjustment_diffs,
             commands::enrollment::adjustment_confirm,
             commands::enrollment::adjustment_delete,
+            commands::enrollment::refund_fund_view,
+            commands::enrollment::refund_fund_save,
+            commands::enrollment::refund_fund_totals,
             commands::enrollment::enrollment_update_fees_delta,
             commands::enrollment::adjustment_batch_create,
             commands::enrollment::adjustment_batches,
@@ -199,6 +202,10 @@ pub fn run() {
             commands::excel::dept_fee_template,
             commands::excel::dept_fee_preview,
             commands::excel::dept_fee_apply,
+            commands::ledger::ledger_view,
+            commands::ledger::ledger_student,
+            commands::ledger::ledger_summary_export,
+            commands::ledger::ledger_detail_export,
         ])
         .run(tauri::generate_context!())
         .expect("앱을 시작하지 못했습니다");

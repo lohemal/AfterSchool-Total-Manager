@@ -49,6 +49,13 @@ const NAV: { group: string | null; items: Item[] }[] = [
     ],
   },
   {
+    group: '지원금 사용 대장',
+    items: [
+      { to: '/ledger/voucher', label: '방과후 지원금' },
+      { to: '/ledger/free-voucher', label: '자유수강권' },
+    ],
+  },
+  {
     group: '행정자료',
     items: [
       { to: '/proposal', label: '품의 양식 받기' },

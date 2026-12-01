@@ -448,6 +448,8 @@ pub struct BudgetView {
     pub annual_used: i64,
     /// annual_limit − annual_used
     pub annual_left: i64,
+    /// 무제한 지원(v0.1.13). 참이면 한도·잔액 숫자를 보이지 않는다.
+    pub unlimited: bool,
 }
 
 /// 수익자 탭 한 줄 — 학생 × 부서 (요구사항 §16).
@@ -530,6 +532,8 @@ pub struct Grant {
     pub period_name: String,
     pub amount: i64,
     pub reason: String,
+    /// 무제한 (v0.1.13)
+    pub unlimited: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -540,6 +544,9 @@ pub struct GrantInput {
     pub period_id: Option<i64>,
     pub amount: i64,
     pub reason: Option<String>,
+    /// 무제한 (v0.1.13). 연간 예외(period_id 없음)에만 쓴다.
+    #[serde(default)]
+    pub unlimited: bool,
 }
 
 // ─────────────────────────────────────────────── Phase 4 — 행정자료

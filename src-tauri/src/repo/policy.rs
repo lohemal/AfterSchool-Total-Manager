@@ -187,7 +187,7 @@ pub fn limit_notice(policy: &Policy) -> Option<String> {
 pub fn grant_list(conn: &Connection, year_id: i64, program: &str) -> AppResult<Vec<Grant>> {
     let mut st = conn.prepare(
         "SELECT g.id, g.student_id, s.grade, s.class_no, s.student_no, s.name,
-                g.program, g.period_id, COALESCE(p.name, ''), g.amount, g.reason
+                g.program, g.period_id, COALESCE(p.name, ''), g.amount, g.reason, g.unlimited
            FROM support_grant g
            JOIN student s ON s.id = g.student_id
            LEFT JOIN support_period p ON p.id = g.period_id
@@ -208,6 +208,7 @@ pub fn grant_list(conn: &Connection, year_id: i64, program: &str) -> AppResult<V
                 period_name: r.get(8)?,
                 amount: r.get(9)?,
                 reason: r.get(10)?,
+                unlimited: r.get::<_, i64>(11)? == 1,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -221,20 +222,27 @@ pub fn grant_save(conn: &Connection, year_id: i64, input: &GrantInput) -> AppRes
     if !matches!(input.program.as_str(), "VOUCHER" | "FREE_VOUCHER") {
         return Err(AppError::invalid("알 수 없는 지원제도입니다."));
     }
+    if input.unlimited && input.period_id.is_some() {
+        return Err(AppError::invalid("무제한은 연간 예외 한도에만 지정할 수 있습니다."));
+    }
+    // 무제한이면 금액은 쓰지 않는다 — 0으로 둔다(큰 숫자를 한도로 남기지 않는다).
+    let amount = if input.unlimited { 0 } else { input.amount };
     conn.execute(
-        "INSERT INTO support_grant (year_id, student_id, program, period_id, amount, reason)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "INSERT INTO support_grant (year_id, student_id, program, period_id, amount, reason, unlimited)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(year_id, student_id, program, IFNULL(period_id, 0))
            DO UPDATE SET amount = excluded.amount,
                          reason = excluded.reason,
+                         unlimited = excluded.unlimited,
                          updated_at = datetime('now', 'localtime')",
         params![
             year_id,
             input.student_id,
             input.program,
             input.period_id,
-            input.amount,
-            input.reason.clone().unwrap_or_default()
+            amount,
+            input.reason.clone().unwrap_or_default(),
+            input.unlimited as i64
         ],
     )?;
     Ok(conn
