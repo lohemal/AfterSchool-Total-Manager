@@ -1471,3 +1471,45 @@ export interface RefundFundInput {
   voucher: number
   freeVoucher: number
 }
+
+// ─────────────────────────────────────────────── 취소와 무관한 환불·조정 · 일괄 정산 (v0.1.13)
+
+export interface AdjustItem {
+  itemCode: string
+  itemName: string
+  charge: number
+  selfPay: number
+  voucher: number
+  freeVoucher: number
+}
+
+export interface AdjustTarget {
+  enrollmentId: number
+  deptLabel: string
+  items: AdjustItem[]
+}
+
+export interface RefundAdjustInput {
+  enrollmentId: number
+  refunds: { itemCode: string; amount: number }[]
+  occurredOn: string
+  note: string
+  funds: RefundFundInput[]
+}
+
+export interface BulkTarget {
+  workspaceId: number
+  name: string
+  startDate: string
+  endDate: string
+  /** FRESH | STALE_* | NONE */
+  state: string
+}
+
+export interface BulkResult {
+  workspaceId: number
+  name: string
+  /** DONE | CASCADE | FAILED | NOT_RUN */
+  outcome: string
+  message: string
+}

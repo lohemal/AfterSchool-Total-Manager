@@ -1077,6 +1077,38 @@ pub(crate) fn pre_refund_funds(
         .collect())
 }
 
+/// 학생 한 명의 **지금** 재원별 배분 (칸마다) — 환불·조정 창의 기준값 (v0.1.13).
+///
+/// 저장된 정산이 아니라 지금 자료(이미 지정한 재원 환불 포함)로 엔진을 돌린 값이다.
+/// 저장된 정산이 낡았어도 새 환불의 기준이 틀리지 않게 하려는 것이다.
+pub(crate) fn current_funds(
+    conn: &Connection,
+    workspace_id: i64,
+    sid: i64,
+) -> AppResult<Vec<settle::Alloc>> {
+    let ctx = Ctx::load(conn, workspace_id)?;
+    let grade: i64 =
+        conn.query_row("SELECT grade FROM student WHERE id = ?1", params![sid], |r| r.get(0))?;
+    let budget_of = student_budget(conn, &ctx, sid, grade)?;
+    let cfg = Config::new(
+        load_program_order(conn)?,
+        &repo::priority::dept_order(conn, workspace_id)?,
+        &repo::priority::item_order(conn, workspace_id)?,
+    );
+    let input = StudentInput {
+        student_id: sid,
+        charges: student_charges(conn, workspace_id, sid)?,
+        voucher: budget_of[Program::Voucher.code()].0,
+        free_voucher: budget_of[Program::FreeVoucher.code()].0,
+    };
+    let result = match refund_units(conn, workspace_id, None)?.remove(&sid) {
+        None => settle::settle_student(&input, &cfg),
+        Some(units) => settle::settle_with_refunds(&input, &cfg, &units)
+            .unwrap_or_else(|_| settle::settle_student(&input, &cfg)),
+    };
+    Ok(result.allocs)
+}
+
 fn student_name(conn: &Connection, sid: i64) -> String {
     conn.query_row("SELECT name FROM student WHERE id = ?1", params![sid], |r| {
         r.get::<_, String>(0)

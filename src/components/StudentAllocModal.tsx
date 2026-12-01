@@ -18,11 +18,14 @@ export function StudentAllocModal({
   studentId,
   title,
   onClose,
+  onAdjust,
 }: {
   workspaceId: number
   studentId: number
   title: string
   onClose: () => void
+  /** 있으면 [환불·조정] 단추를 보인다 (v0.1.13) */
+  onAdjust?: () => void
 }) {
   const rows = useQuery({
     queryKey: ['student-allocs', workspaceId, studentId],
@@ -41,6 +44,11 @@ export function StudentAllocModal({
           <span className="hint" style={{ marginRight: 'auto' }}>
             모두 <b>{won(total)}</b>원
           </span>
+          {onAdjust && (
+            <Button onClick={onAdjust} title="수강을 취소하지 않고 환불하고, 재원(수익자 · 이용권 · 자유수강권)을 정합니다">
+              환불·조정
+            </Button>
+          )}
           <Button onClick={onClose}>닫기</Button>
         </>
       }

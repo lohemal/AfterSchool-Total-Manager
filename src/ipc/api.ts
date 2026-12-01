@@ -8,6 +8,10 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SortSpec } from '@/lib/sortSpec'
 
 import type {
+  AdjustTarget,
+  BulkResult,
+  BulkTarget,
+  RefundAdjustInput,
   RefundFundInput,
   RefundFundView,
   DreamEnter,
@@ -389,6 +393,14 @@ export const api = {
   refundFundSave: (adjustmentId: number, items: RefundFundInput[]) =>
     invoke<RefundFundView>('refund_fund_save', { adjustmentId, items }),
   /** 기록별 지원금 환불 합 [기록id, 이용권, 자유수강권] */
+  refundAdjustTargets: (workspaceId: number, studentId: number) =>
+    invoke<AdjustTarget[]>('refund_adjust_targets', { workspaceId, studentId }),
+  refundAdjustCreate: (input: RefundAdjustInput) => invoke<number>('refund_adjust_create', { input }),
+  // ── 일괄 정산 (v0.1.13)
+  settlementBulkTargets: (yearId: number, workspaceIds: number[] | null) =>
+    invoke<BulkTarget[]>('settlement_bulk_targets', { yearId, workspaceIds }),
+  settlementBulkRun: (yearId: number, workspaceIds: number[]) =>
+    invoke<BulkResult[]>('settlement_bulk_run', { yearId, workspaceIds }),
   refundFundTotals: (workspaceId: number) =>
     invoke<[number, number, number][]>('refund_fund_totals', { workspaceId }),
 

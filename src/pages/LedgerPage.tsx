@@ -10,7 +10,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
 import { cmp, DataTable, type Column } from '@/components/DataTable'
+import { BulkSettleModal } from '@/components/BulkSettleModal'
 import { Modal } from '@/components/Modal'
+import { RefundAdjustModal } from '@/components/RefundAdjustModal'
 import { useToast } from '@/components/Toast'
 import { Button, Card, Empty, Field, Notice, Search, Select } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
@@ -36,6 +38,8 @@ function LedgerPage({ program, title }: { program: ProgramCode; title: string })
   const [periodId, setPeriodId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<LedgerRow | null>(null)
+  const [bulk, setBulk] = useState(false)
+  const [adjusting, setAdjusting] = useState<LedgerRow | null>(null)
 
   // 학년도를 바꾸면 지원기간도 새 학년도의 것이어야 한다
   useEffect(() => setPeriodId(null), [yearId])
@@ -159,10 +163,28 @@ function LedgerPage({ program, title }: { program: ProgramCode; title: string })
         </Notice>
       )}
       {l && l.stale.length > 0 && (
-        <Notice tone="warn">
-          정산이 최신이 아닌 작업공간이 있습니다: <b>{l.stale.join(', ')}</b>. 이 작업공간의 숫자는
-          마지막 정산 기준이며, 정산이 없으면 0원으로 나옵니다. [정산 데이터 생성]에서 다시 정산해
-          주세요.
+        <Notice
+          tone="warn"
+          actions={
+            <Button small variant="primary" onClick={() => setBulk(true)}>
+              일괄 정산 생성
+            </Button>
+          }
+        >
+          {l.columns.length > 0 && <b>{l.stale.length}개 작업공간의 정산 데이터가 없거나 최신이 아닙니다. </b>}
+          {l.columns.filter((c) => c.state === 'NONE').length > 0 && (
+            <>
+              정산 없음 {l.columns.filter((c) => c.state === 'NONE').length}개(
+              {l.columns.filter((c) => c.state === 'NONE').map((c) => c.name).join(', ')}) ·{' '}
+            </>
+          )}
+          {l.columns.filter((c) => c.state !== 'NONE' && c.state !== 'FRESH').length > 0 && (
+            <>
+              재정산 필요 {l.columns.filter((c) => c.state !== 'NONE' && c.state !== 'FRESH').length}개(
+              {l.columns.filter((c) => c.state !== 'NONE' && c.state !== 'FRESH').map((c) => c.name).join(', ')}) ·{' '}
+            </>
+          )}
+          이 작업공간의 숫자는 마지막 정산 기준이며, 정산이 없으면 0원으로 나옵니다.
         </Notice>
       )}
 
@@ -231,6 +253,34 @@ function LedgerPage({ program, title }: { program: ProgramCode; title: string })
           periodId={periodId}
           row={detail}
           onClose={() => setDetail(null)}
+          onAdjust={() => {
+            setAdjusting(detail)
+            setDetail(null)
+          }}
+        />
+      )}
+
+      {adjusting && l && l.columns.length > 0 && (
+        <RefundAdjustModal
+          studentId={adjusting.studentId}
+          studentLabel={`${adjusting.grade}학년 ${adjusting.classNo}반 ${adjusting.studentNo}번 ${adjusting.name}`}
+          workspaces={l.columns.map((c) => ({ id: c.workspaceId, name: c.name }))}
+          defaultWorkspaceId={
+            // 지금 고른 작업공간이 이 기간에 있으면 그것, 아니면 기간의 마지막 작업공간
+            l.columns.find((c) => c.workspaceId === app.workspaceId)?.workspaceId ??
+            l.columns[l.columns.length - 1].workspaceId
+          }
+          onClose={() => setAdjusting(null)}
+        />
+      )}
+
+      {bulk && l && (
+        <BulkSettleModal
+          yearId={yearId!}
+          workspaceIds={l.columns.map((c) => c.workspaceId)}
+          scopeLabel={`${app.year?.name ?? ''} ${l.periodName || '학년도 전체'}`}
+          onClose={() => setBulk(false)}
+          onDone={() => void view.refetch()}
         />
       )}
     </div>
@@ -243,12 +293,14 @@ function LedgerStudentModal({
   periodId,
   row,
   onClose,
+  onAdjust,
 }: {
   yearId: number
   program: ProgramCode
   periodId: number | null
   row: LedgerRow
   onClose: () => void
+  onAdjust: () => void
 }) {
   const toast = useToast()
   const q = useQuery({
@@ -271,6 +323,9 @@ function LedgerStudentModal({
           <span className="hint" style={{ marginRight: 'auto' }}>
             한도 {row.unlimited ? '무제한' : `${won(row.limit)}원`} · 누적 {won(row.total)}원
           </span>
+          <Button onClick={onAdjust} title="수강을 취소하지 않고 환불하고, 재원(수익자 · 이용권 · 자유수강권)을 정합니다">
+            환불·조정
+          </Button>
           <Button disabled={download.isPending} onClick={() => download.mutate()}>
             이 학생 상세내역 Excel
           </Button>

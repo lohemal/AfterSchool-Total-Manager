@@ -35,6 +35,7 @@ import type {
 import { batchRevertSentence, revertSentence, revertShift, SOURCE_TEXT } from '@/lib/delta'
 import { compareClassNo, studentLabel, won } from '@/lib/format'
 import { saveExport } from '@/lib/saveFile'
+import { defaultSplit, splitProblem } from '@/lib/refundFund'
 import { useApp } from '@/lib/useApp'
 
 type Tab = 'ADDITIONAL' | 'REFUND'
@@ -653,24 +654,6 @@ function DetailModal({
  * 으로 저절로 정해진다 — 그래서 재원 합계는 언제나 총 환불액과 같다. 지정하지
  * 않으면 수익자 우선(예전 그대로)이다. 저장하면 이 작업공간 정산이 낡음이 된다.
  */
-export function defaultSplit(it: RefundFundItem): { voucher: number; freeVoucher: number } {
-  // 수익자 우선 → 남으면 이용권 → 자유수강권 (환불 전 재원 금액 안에서)
-  let left = it.refund - Math.min(it.refund, it.preSelfPay)
-  const voucher = Math.min(left, it.preVoucher)
-  left -= voucher
-  const freeVoucher = Math.min(left, it.preFreeVoucher)
-  return { voucher, freeVoucher }
-}
-
-export function splitProblem(it: RefundFundItem, voucher: number, freeVoucher: number): string | null {
-  const self = it.refund - voucher - freeVoucher
-  if (voucher < 0 || freeVoucher < 0) return '음수는 넣을 수 없습니다.'
-  if (self < 0) return `지원금 환불액이 총 환불액 ${won(it.refund)}원을 넘습니다.`
-  if (voucher > it.preVoucher) return `이용권 사용액 ${won(it.preVoucher)}원보다 많습니다.`
-  if (freeVoucher > it.preFreeVoucher) return `자유수강권 사용액 ${won(it.preFreeVoucher)}원보다 많습니다.`
-  if (self > it.preSelfPay) return `수익자 부담금 ${won(it.preSelfPay)}원보다 많이 환불합니다.`
-  return null
-}
 
 function RefundFundModal({ target, onClose }: { target: Adjustment; onClose: () => void }) {
   const qc = useQueryClient()

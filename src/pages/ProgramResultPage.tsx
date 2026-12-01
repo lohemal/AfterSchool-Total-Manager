@@ -14,11 +14,12 @@ import { useMemo, useState } from 'react'
 
 import { cmp, DataTable, type Column } from '@/components/DataTable'
 import { ExportButton } from '@/components/ExportButton'
+import { RefundAdjustModal } from '@/components/RefundAdjustModal'
 import { StudentAllocModal } from '@/components/StudentAllocModal'
 import { Button, Card, Empty, Field, Notice, Search } from '@/components/ui'
 import { api } from '@/ipc/api'
 import type { ProgramCode, ProgramRow, SettleExportKind } from '@/ipc/types'
-import { won } from '@/lib/format'
+import { studentLabel, won } from '@/lib/format'
 import { useApp } from '@/lib/useApp'
 
 import { SettleGuard } from './SettlementPage'
@@ -64,6 +65,7 @@ function ProgramResult({
   const wsId = app.workspaceId
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<ProgramRow | null>(null)
+  const [adjusting, setAdjusting] = useState<ProgramRow | null>(null)
 
   const status = useQuery({
     queryKey: ['settle-status', wsId],
@@ -271,8 +273,22 @@ function ProgramResult({
         <StudentAllocModal
           workspaceId={wsId}
           studentId={detail.studentId}
-          title={`학년 반 번 `}
+          title={studentLabel(detail)}
           onClose={() => setDetail(null)}
+          onAdjust={() => {
+            setAdjusting(detail)
+            setDetail(null)
+          }}
+        />
+      )}
+
+      {adjusting && (
+        <RefundAdjustModal
+          studentId={adjusting.studentId}
+          studentLabel={studentLabel(adjusting)}
+          workspaces={[{ id: wsId, name: app.workspace?.name ?? '' }]}
+          defaultWorkspaceId={wsId}
+          onClose={() => setAdjusting(null)}
         />
       )}
     </div>

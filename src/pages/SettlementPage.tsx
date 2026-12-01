@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { BulkSettleModal } from '@/components/BulkSettleModal'
 import { useToast } from '@/components/Toast'
 import { Button, Card, Empty, Notice } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
@@ -24,6 +25,7 @@ export function SettlementPage() {
   const toast = useToast()
   const wsId = app.workspaceId
   const [lastRun, setLastRun] = useState<string | null>(null)
+  const [bulk, setBulk] = useState(false)
 
   const status = useQuery({
     queryKey: ['settle-status', wsId],
@@ -85,6 +87,13 @@ export function SettlementPage() {
           </p>
         </div>
         <div className="page__actions">
+          <Button
+            onClick={() => setBulk(true)}
+            disabled={!app.year}
+            title="학년도의 작업공간 가운데 정산이 없거나 최신이 아닌 곳을 기간 순서대로 한꺼번에 정산합니다"
+          >
+            일괄 정산 생성
+          </Button>
           <Button
             variant="primary"
             onClick={() => generate.mutate()}
@@ -154,6 +163,14 @@ export function SettlementPage() {
           </li>
         </ol>
       </Card>
+
+      {bulk && app.year && (
+        <BulkSettleModal
+          yearId={app.year.id}
+          scopeLabel={app.year.name}
+          onClose={() => setBulk(false)}
+        />
+      )}
     </div>
   )
 }

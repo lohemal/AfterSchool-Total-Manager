@@ -235,3 +235,25 @@ pub fn settlement_detail_export(
     let dir = db.export_dir();
     db.read(|c| excel::settle_detail::export(c, workspace_id, kind, &dir))
 }
+
+// ─────────────────────────────────── 일괄 정산 (v0.1.13)
+
+/// `workspace_ids` 가 있으면 그 작업공간만(지원금 사용 대장의 기간), 없으면 학년도 전체.
+#[tauri::command]
+pub fn settlement_bulk_targets(
+    db: State<'_, Db>,
+    year_id: i64,
+    workspace_ids: Option<Vec<i64>>,
+) -> AppResult<Vec<repo::settle_bulk::BulkTarget>> {
+    db.read(|c| repo::settle_bulk::targets(c, year_id, workspace_ids.as_deref()))
+}
+
+/// 무거운 일이라 화면이 멈추지 않게 따로 돈다.
+#[tauri::command]
+pub async fn settlement_bulk_run(
+    db: State<'_, Db>,
+    year_id: i64,
+    workspace_ids: Vec<i64>,
+) -> AppResult<Vec<repo::settle_bulk::BulkResult>> {
+    repo::settle_bulk::run(&db, year_id, &workspace_ids)
+}

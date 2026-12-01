@@ -431,3 +431,22 @@ pub fn refund_fund_save(
 pub fn refund_fund_totals(db: State<'_, Db>, workspace_id: i64) -> AppResult<Vec<(i64, i64, i64)>> {
     db.read(|c| repo::refund_fund::totals(c, workspace_id))
 }
+
+// ─────────────────────────────────── 취소와 무관한 환불·조정 (v0.1.13)
+
+#[tauri::command]
+pub fn refund_adjust_targets(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    student_id: i64,
+) -> AppResult<Vec<repo::refund_adjust::AdjustTarget>> {
+    db.read(|c| repo::refund_adjust::targets(c, workspace_id, student_id))
+}
+
+#[tauri::command]
+pub fn refund_adjust_create(
+    db: State<'_, Db>,
+    input: repo::refund_adjust::RefundAdjustInput,
+) -> AppResult<i64> {
+    db.write(|c| repo::refund_adjust::create(c, &input))
+}
