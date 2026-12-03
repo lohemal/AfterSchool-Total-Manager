@@ -45,6 +45,16 @@ export function FundCaps({ cap, sum }: { cap: Funds; sum: Funds }) {
           {cell('방과후 이용권', cap.voucher, sum.voucher)}
           {cell('자유수강권', cap.freeVoucher, sum.freeVoucher)}
         </div>
+        {cap.selfPay === 0 && cap.voucher + cap.freeVoucher > 0 && (
+          // 지원금이 수강료 전부를 덮은 학생 — 수익자 환불을 할 수 없는 까닭을 바로 알린다
+          <div style={{ marginTop: 6, lineHeight: 1.7 }}>
+            이 학생은 지원금이 이 작업공간 수강료 전부를 덮어 <b>환불 전 수익자 부담금이 0원</b>입니다.
+            그래서 환불은 이용권 · 자유수강권으로만 지정할 수 있습니다. 방과후드림에서 이 학생에게
+            수익자 환불이 나왔다면, 방과후드림에서는 학생이 일부를 직접 냈다는 뜻입니다.{' '}
+            <b>[학년도 지원금 설정]의 한도 · 지원기간 · 학생별 예외 한도</b>가 방과후드림과 같은지 먼저
+            확인하고 다시 정산해 주세요.
+          </div>
+        )}
       </div>
     </div>
   )
