@@ -21,7 +21,7 @@ pub struct RefundFundItem {
     pub item_name: String,
     /// 이 항목의 총 환불액
     pub refund: i64,
-    /// 환불 전 재원별 금액 (지금 자료로 다시 계산한 값 — 상한 검증에 쓴다)
+    /// 이 항목의 환불 전 재원별 배분 (참고용 — v0.1.14 부터 상한이 아니다)
     pub pre_self_pay: i64,
     pub pre_voucher: i64,
     pub pre_free_voucher: i64,
@@ -40,6 +40,11 @@ pub struct RefundFundView {
     /// 지원금 몫이 하나라도 지정되어 있는가 (아니면 수익자 우선 기본값)
     pub customized: bool,
     pub items: Vec<RefundFundItem>,
+    /// 이 기록에 지정할 수 있는 학생 전체 재원별 상한 (v0.1.14) — 환불 전 학생 전체 재원
+    /// 합계(같은 학생의 다른 재원 지정 환불 몫은 뺌). 항목별 `pre_*` 는 참고일 뿐 상한이 아니다.
+    pub cap_self_pay: i64,
+    pub cap_voucher: i64,
+    pub cap_free_voucher: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -76,7 +81,7 @@ fn split_of(conn: &Connection, id: i64, code: &str, fund: &str) -> AppResult<i64
 
 pub fn view(conn: &Connection, id: i64) -> AppResult<RefundFundView> {
     let (student_label, dept_label) = header(conn, id)?;
-    let pre = repo::settle::pre_refund_funds(conn, id)?;
+    let (pre, cap) = repo::settle::pre_refund_funds(conn, id)?;
     let mut items = Vec::new();
     let mut customized = false;
     for it in repo::cost_items(conn)? {
@@ -117,6 +122,9 @@ pub fn view(conn: &Connection, id: i64) -> AppResult<RefundFundView> {
         student_label,
         dept_label,
         customized,
+        cap_self_pay: cap.self_pay,
+        cap_voucher: cap.voucher,
+        cap_free_voucher: cap.free_voucher,
         items,
     })
 }
@@ -143,19 +151,6 @@ pub fn save(conn: &Connection, id: i64, input: &[RefundFundInput]) -> AppResult<
                 won(it.refund)
             )));
         }
-        for (want, had, what) in [
-            (inp.voucher, it.pre_voucher, "방과후 이용권"),
-            (inp.free_voucher, it.pre_free_voucher, "자유수강권"),
-            (self_pay, it.pre_self_pay, "수익자 부담금"),
-        ] {
-            if want > had {
-                return Err(AppError::invalid(format!(
-                    "{name}: {what} 환불액 {}원이 환불 전 {what} 사용액 {}원보다 많습니다.",
-                    won(want),
-                    won(had)
-                )));
-            }
-        }
     }
 
     conn.execute(
@@ -177,6 +172,14 @@ pub fn save(conn: &Connection, id: i64, input: &[RefundFundInput]) -> AppResult<
         "UPDATE billing_adjustment SET updated_at = datetime('now', 'localtime') WHERE id = ?1",
         params![id],
     )?;
+    // 상한은 학생 전체 재원으로 본다 (v0.1.14) — 정산과 같은 엔진으로. 틀리면 오류가
+    // 나고, 부르는 쪽 트랜잭션이 통째로 되돌린다(금액 · 기록 · 재원 지정 모두).
+    let (ws, sid): (i64, i64) = conn.query_row(
+        "SELECT workspace_id, student_id FROM billing_adjustment WHERE id = ?1",
+        params![id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    repo::settle::check_student_refunds(conn, ws, sid, Some(id))?;
     view(conn, id)
 }
 

@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SortSpec } from '@/lib/sortSpec'
 
 import type {
-  AdjustTarget,
+  AdjustTargets,
   BulkResult,
   BulkTarget,
   RefundAdjustInput,
@@ -394,7 +394,7 @@ export const api = {
     invoke<RefundFundView>('refund_fund_save', { adjustmentId, items }),
   /** 기록별 지원금 환불 합 [기록id, 이용권, 자유수강권] */
   refundAdjustTargets: (workspaceId: number, studentId: number) =>
-    invoke<AdjustTarget[]>('refund_adjust_targets', { workspaceId, studentId }),
+    invoke<AdjustTargets>('refund_adjust_targets', { workspaceId, studentId }),
   refundAdjustCreate: (input: RefundAdjustInput) => invoke<number>('refund_adjust_create', { input }),
   // ── 일괄 정산 (v0.1.13)
   settlementBulkTargets: (yearId: number, workspaceIds: number[] | null) =>

@@ -1464,6 +1464,10 @@ export interface RefundFundView {
   deptLabel: string
   customized: boolean
   items: RefundFundItem[]
+  /** 이 기록에 지정할 수 있는 학생 전체 재원별 상한 (v0.1.14). 항목별 pre* 는 참고일 뿐 */
+  capSelfPay: number
+  capVoucher: number
+  capFreeVoucher: number
 }
 
 export interface RefundFundInput {
@@ -1481,6 +1485,14 @@ export interface AdjustItem {
   selfPay: number
   voucher: number
   freeVoucher: number
+}
+
+/** 수강중 부서 + 학생 전체 환불 전 재원 합계 (v0.1.14 — 재원별 환불 상한) */
+export interface AdjustTargets {
+  totalSelfPay: number
+  totalVoucher: number
+  totalFreeVoucher: number
+  list: AdjustTarget[]
 }
 
 export interface AdjustTarget {

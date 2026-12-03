@@ -439,7 +439,7 @@ pub fn refund_adjust_targets(
     db: State<'_, Db>,
     workspace_id: i64,
     student_id: i64,
-) -> AppResult<Vec<repo::refund_adjust::AdjustTarget>> {
+) -> AppResult<repo::refund_adjust::AdjustTargets> {
     db.read(|c| repo::refund_adjust::targets(c, workspace_id, student_id))
 }
 

@@ -27,13 +27,18 @@ struct T {
 impl T {
     /// 이용권 연간 10,000 · 자유수강권 0
     fn new() -> Self {
+        Self::with(10_000, 0)
+    }
+
+    /// 이용권 · 자유수강권 연간 한도를 정해 만든다 (v0.1.14 시험)
+    fn with(voucher: i64, free: i64) -> Self {
         let db = Db::open_memory().unwrap();
         let year = db
             .write(|c| repo::year::create_year(c, 2026, "2026학년도"))
             .unwrap();
         db.write(|c| {
-            repo::policy::save(c, year, "VOUCHER", 10_000, false, "", &[])?;
-            repo::policy::save(c, year, "FREE_VOUCHER", 0, false, "", &[])
+            repo::policy::save(c, year, "VOUCHER", voucher, false, "", &[])?;
+            repo::policy::save(c, year, "FREE_VOUCHER", free, false, "", &[])
         })
         .unwrap();
         let items = db.read(|c| repo::cost_items(c)).unwrap();
@@ -178,7 +183,8 @@ fn 휴강_환불은_수강을_취소하지_않고_재원까지_반영된다() {
 
     // 창의 기준값 — 지금 재원별 배분
     let tg = t.db.read(|c| repo::refund_adjust::targets(c, ws, st)).unwrap();
-    let it = tg[0].items.iter().find(|i| i.item_code == 강사료).unwrap();
+    let it = tg.list[0].items.iter().find(|i| i.item_code == 강사료).unwrap();
+    assert_eq!((tg.total_self_pay, tg.total_voucher, tg.total_free_voucher), (20_000, 10_000, 0));
     assert_eq!((it.charge, it.self_pay, it.voucher), (30_000, 20_000, 10_000));
 
     // 이용권 사용액보다 많은 지정은 아무것도 남기지 않는다(금액도 그대로)
@@ -347,4 +353,226 @@ fn 일괄_정산은_실패한_곳에서_멈추고_앞의_성공은_남긴다() {
     for ws in all {
         assert_eq!(t.state(ws), "FRESH");
     }
+}
+
+// ─────────────────────────────────────────────── v0.1.14 — 재원 상한은 학생 전체
+
+const 수용비: &str = "OPERATION";
+const 재료비: &str = "MATERIAL";
+
+impl T {
+    /// 여러 항목 부서에 학생을 넣는다. 수강 id.
+    fn enroll_fees(&self, ws: i64, student: i64, name: &str, fees: Vec<Fee>) -> i64 {
+        self.db
+            .write(|c| {
+                let d = repo::department::create(
+                    c,
+                    ws,
+                    &DepartmentInput {
+                        name: name.into(),
+                        class_name: Some("A".into()),
+                        teacher: None,
+                        days: None,
+                        note: None,
+                        fees,
+                        capacity: None,
+                        allowed_grades: Vec::new(),
+                        custom_sessions: 0,
+                    },
+                )?;
+                repo::enrollment::create(
+                    c,
+                    ws,
+                    &EnrollmentInput { student_id: student, department_id: d, fees: Vec::new(), reason: None },
+                    &self.items,
+                )
+            })
+            .unwrap()
+    }
+
+    /// 환불·조정 — (항목, 환불액, 이용권 몫, 자유수강권 몫)
+    fn adjust_items(&self, e: i64, rows: &[(&str, i64, i64, i64)]) -> crate::error::AppResult<i64> {
+        self.db.write(|c| {
+            repo::refund_adjust::create(
+                c,
+                &RefundAdjustInput {
+                    enrollment_id: e,
+                    refunds: rows.iter().map(|(i, r, _, _)| fee(i, *r)).collect(),
+                    occurred_on: "2026-04-20".into(),
+                    note: "휴강".into(),
+                    funds: rows
+                        .iter()
+                        .map(|(i, _, v, f)| RefundFundInput { item_code: (*i).into(), voucher: *v, free_voucher: *f })
+                        .collect(),
+                },
+            )
+        })
+    }
+
+    /// (수익자, 이용권, 자유수강권) 학생 전체
+    fn funds3(&self, ws: i64) -> (i64, i64, i64) {
+        let s = self.db.read(|c| repo::settle::summary(c, ws, &self.items)).unwrap().unwrap();
+        (s.total.self_pay + s.total.voucher_over, s.total.voucher, s.total.free_voucher)
+    }
+
+    /// 칸 (수강, 항목) 의 (수익자, 이용권, 자유수강권)
+    fn cell(&self, ws: i64, e: i64, item: &str) -> (i64, i64, i64) {
+        self.db
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT COALESCE(SUM(CASE WHEN a.fund IN ('SELF_PAY','VOUCHER_OVER') THEN a.amount END),0),
+                            COALESCE(SUM(CASE WHEN a.fund = 'VOUCHER' THEN a.amount END),0),
+                            COALESCE(SUM(CASE WHEN a.fund = 'FREE_VOUCHER' THEN a.amount END),0)
+                       FROM settlement_alloc a JOIN settlement s ON s.id = a.settlement_id AND s.is_latest = 1
+                      WHERE s.workspace_id = ?1 AND a.enrollment_id = ?2 AND a.item_code = ?3",
+                    rusqlite::params![ws, e, item],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?)
+            })
+            .unwrap()
+    }
+}
+
+/// A. 실사용 재현 — 로봇과학(강사료 28,000 · 수용비 1,500)은 전액 이용권, 수익자 부담은 다른
+/// 부서(미술 20,000)에만 있다. 강사료 7,000 → 수익자, 수용비 300 → 이용권으로 저장되어야 하고,
+/// 재정산하면 학생 전체 수익자 −7,000 · 이용권 −300 이다. 지우면 원래대로. (F 포함)
+#[test]
+fn 항목에_수익자_배분이_없어도_학생_전체_수익자_부담이_있으면_수익자로_환불한다() {
+    let t = T::with(29_500, 0);
+    let ws = t.ws("4월", "2026-04-01", "2026-04-30");
+    let st = t.student(1, "김가명", true);
+    let robot = t.enroll_fees(ws, st, "로봇과학", vec![fee(강사료, 28_000), fee(수용비, 1_500)]);
+    let art = t.enroll_fees(ws, st, "미술", vec![fee(재료비, 20_000)]);
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (20_000, 29_500, 0));
+    assert_eq!(t.cell(ws, robot, 강사료), (0, 28_000, 0), "실사용과 같은 모양 — 강사료 수익자 0");
+    assert_eq!(t.cell(ws, robot, 수용비), (0, 1_500, 0));
+
+    let tg = t.db.read(|c| repo::refund_adjust::targets(c, ws, st)).unwrap();
+    assert_eq!((tg.total_self_pay, tg.total_voucher), (20_000, 29_500), "상한은 학생 전체");
+
+    let adj = t.adjust_items(robot, &[(강사료, 7_000, 0, 0), (수용비, 300, 300, 0)]).unwrap();
+    assert_eq!(t.status_of(robot), "ACTIVE");
+    assert_ne!(t.state(ws), "FRESH");
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (13_000, 29_200, 0), "수익자 −7,000 · 이용권 −300");
+    // 칸마다 합 = 지금 charge (정산이 verify 를 통과했다) · 맞바꿈은 미술 칸에서
+    assert_eq!(t.cell(ws, robot, 강사료), (0, 21_000, 0));
+    assert_eq!(t.cell(ws, robot, 수용비), (0, 1_200, 0));
+    assert_eq!(t.cell(ws, art, 재료비), (13_000, 7_000, 0));
+    assert_eq!(t.ledger_total(st), 29_200, "사용 대장도 300 감소");
+
+    // [재원] 창도 같은 기록을 같은 규칙으로 보여 준다 — 상한은 학생 전체
+    let v = t.db.read(|c| repo::refund_fund::view(c, adj)).unwrap();
+    assert_eq!((v.cap_self_pay, v.cap_voucher, v.cap_free_voucher), (20_000, 29_500, 0));
+    let mut sums = (0, 0);
+    for i in &v.items {
+        sums.0 += i.self_pay;
+        sums.1 += i.voucher;
+    }
+    assert_eq!(sums, (7_000, 300));
+    // 같은 지정을 [재원] 경로로 다시 저장해도 된다
+    t.db
+        .write(|c| {
+            repo::refund_fund::save(
+                c,
+                adj,
+                &[
+                    RefundFundInput { item_code: 강사료.into(), voucher: 0, free_voucher: 0 },
+                    RefundFundInput { item_code: 수용비.into(), voucher: 300, free_voucher: 0 },
+                ],
+            )
+        })
+        .unwrap();
+
+    // F. 지우면 금액 · 재원 지정 원복 → 재정산하면 처음 배분
+    t.db.write(|c| repo::adjustment::delete_many(c, &[adj])).unwrap();
+    assert_ne!(t.state(ws), "FRESH");
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (20_000, 29_500, 0));
+    assert_eq!(t.cell(ws, robot, 강사료), (0, 28_000, 0));
+    assert_eq!(t.cell(ws, art, 재료비), (20_000, 0, 0));
+}
+
+/// B. 학생 전체 수익자 5,000 인데 수익자 환불 7,000 → 거절, 아무것도 바뀌지 않는다.
+#[test]
+fn 학생_전체_수익자_부담보다_많이_환불하면_거절한다() {
+    let t = T::new(); // 이용권 10,000
+    let ws = t.ws("4월", "2026-04-01", "2026-04-30");
+    let st = t.student(1, "김가명", true);
+    let e = t.enroll_fees(ws, st, "로봇과학", vec![fee(강사료, 15_000)]);
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (5_000, 10_000, 0));
+    let err = t.adjust_items(e, &[(강사료, 7_000, 0, 0)]).unwrap_err();
+    assert!(err.message.contains("수익자 부담금은 환불 전 전체 사용액 5,000원까지"), "{}", err.message);
+    assert_eq!(t.charge(e), 15_000, "금액도 그대로");
+    assert_eq!(t.state(ws), "FRESH");
+    // 수익자 5,000 + 이용권 2,000 이면 된다
+    t.adjust_items(e, &[(강사료, 7_000, 2_000, 0)]).unwrap();
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (0, 8_000, 0));
+}
+
+/// C. 학생 전체 이용권 10,000 인데 여러 항목 합 10,001 → 거절. 딱 10,000 은 된다.
+#[test]
+fn 여러_항목_이용권_환불_합이_학생_전체_이용권을_넘으면_거절한다() {
+    let t = T::new();
+    let ws = t.ws("4월", "2026-04-01", "2026-04-30");
+    let st = t.student(1, "김가명", true);
+    let e = t.enroll_fees(ws, st, "로봇과학", vec![fee(강사료, 8_000), fee(수용비, 7_000)]);
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (5_000, 10_000, 0));
+    let err = t
+        .adjust_items(e, &[(강사료, 6_000, 6_000, 0), (수용비, 5_000, 4_001, 0)])
+        .unwrap_err();
+    assert!(err.message.contains("방과후 이용권은 환불 전 전체 사용액 10,000원까지"), "{}", err.message);
+    assert_eq!(t.charge(e), 8_000);
+    t.adjust_items(e, &[(강사료, 6_000, 6_000, 0), (수용비, 5_000, 4_000, 0)])
+        .unwrap();
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (4_000, 0, 0));
+}
+
+/// D. 자유수강권도 학생 전체 실제 사용액이 상한이다.
+#[test]
+fn 자유수강권_환불은_학생_전체_자유수강권_사용액까지다() {
+    let t = T::with(0, 15_000);
+    let ws = t.ws("4월", "2026-04-01", "2026-04-30");
+    let st = t.student(1, "김가명", false);
+    t.db
+        .write(|c| {
+            repo::eligibility::create(
+                c,
+                t.year,
+                &EligibilityInput {
+                    student_id: st,
+                    program: "FREE_VOUCHER".into(),
+                    valid_from: None,
+                    valid_to: None,
+                    note: None,
+                },
+            )
+        })
+        .unwrap();
+    let e = t.enroll_fees(ws, st, "로봇과학", vec![fee(강사료, 30_000)]);
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (15_000, 0, 15_000));
+    let err = t.adjust_items(e, &[(강사료, 20_000, 0, 15_001)]).unwrap_err();
+    assert!(err.message.contains("자유수강권은 환불 전 전체 사용액 15,000원까지"), "{}", err.message);
+    t.adjust_items(e, &[(강사료, 20_000, 0, 15_000)]).unwrap();
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (10_000, 0, 0));
+}
+
+/// E. 기본값 — 지원금 몫을 정하지 않으면(0) 수익자 우선, 예전과 같다.
+#[test]
+fn 지원금_몫을_정하지_않으면_수익자에서_환불한다() {
+    let t = T::with(29_500, 0);
+    let ws = t.ws("4월", "2026-04-01", "2026-04-30");
+    let st = t.student(1, "김가명", true);
+    let robot = t.enroll_fees(ws, st, "로봇과학", vec![fee(강사료, 28_000), fee(수용비, 1_500)]);
+    t.enroll_fees(ws, st, "미술", vec![fee(재료비, 20_000)]);
+    t.adjust_items(robot, &[(강사료, 7_000, 0, 0), (수용비, 300, 0, 0)]).unwrap();
+    t.generate(ws);
+    assert_eq!(t.funds3(ws), (12_700, 29_500, 0));
 }

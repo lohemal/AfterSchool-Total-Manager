@@ -1038,19 +1038,63 @@ fn student_charges(conn: &Connection, workspace_id: i64, sid: i64) -> AppResult<
     Ok(rows)
 }
 
-/// 환불 기록 하나의 **환불 전** 항목별 재원 금액 (재원 지정 창의 기준·검증용).
+/// 환불 기록 하나의 **환불 전** 재원 금액 (재원 지정 창의 기준·검증용).
 ///
 /// 정산과 똑같은 엔진으로, 지금 charge 에 (이 기록 + 재원을 정한 다른 환불)을
-/// 되돌려 더한 금액을 배분해 본다. 결과는 `(항목코드, 환불 전 재원별 금액)`.
+/// 되돌려 더한 금액을 배분해 본다. 결과는
+///
+/// * `(항목코드, 그 항목의 환불 전 재원별 배분)` — 참고용 (상한이 아니다)
+/// * 이 기록에 쓸 수 있는 **학생 전체** 재원별 상한 (v0.1.14) — 학생 전체 환불 전 재원
+///   합계에서 같은 학생의 다른 재원 지정 환불 몫을 뺀 값
 pub(crate) fn pre_refund_funds(
     conn: &Connection,
     adjustment_id: i64,
-) -> AppResult<Vec<(String, settle::UnitFunds)>> {
+) -> AppResult<(Vec<(String, settle::UnitFunds)>, settle::UnitFunds)> {
     let (workspace_id, sid, enrollment_id): (i64, i64, i64) = conn.query_row(
         "SELECT workspace_id, student_id, enrollment_id FROM billing_adjustment WHERE id = ?1",
         params![adjustment_id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
+    let (input, cfg) = student_engine_input(conn, workspace_id, sid)?;
+    let units = refund_units(conn, workspace_id, Some(adjustment_id))?
+        .remove(&sid)
+        .unwrap_or_default();
+    let pre = settle::settle_student(&settle::pre_refund_input(&input, &units), &cfg);
+    let items = repo::cost_items(conn)?;
+    let per_item = items
+        .iter()
+        .map(|it| (it.code.clone(), settle::unit_funds(&pre.allocs, enrollment_id, &it.code)))
+        .collect();
+
+    // 같은 학생의 다른 재원 지정 환불이 이미 가져간 몫
+    let (total, v, f): (i64, i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(m.amount), 0),
+                COALESCE((SELECT SUM(x.amount) FROM billing_adjustment_fund x
+                            JOIN billing_adjustment y ON y.id = x.adjustment_id
+                           WHERE y.workspace_id = ?1 AND y.student_id = ?2 AND y.id <> ?3
+                             AND x.fund = 'VOUCHER'), 0),
+                COALESCE((SELECT SUM(x.amount) FROM billing_adjustment_fund x
+                            JOIN billing_adjustment y ON y.id = x.adjustment_id
+                           WHERE y.workspace_id = ?1 AND y.student_id = ?2 AND y.id <> ?3
+                             AND x.fund = 'FREE_VOUCHER'), 0)
+           FROM billing_adjustment a
+           JOIN billing_adjustment_amount m ON m.adjustment_id = a.id
+          WHERE a.workspace_id = ?1 AND a.student_id = ?2 AND a.id <> ?3 AND a.kind = 'REFUND'
+            AND EXISTS (SELECT 1 FROM billing_adjustment_fund z WHERE z.adjustment_id = a.id)",
+        params![workspace_id, sid, adjustment_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let all = settle::total_funds(&pre.allocs);
+    let cap = settle::UnitFunds {
+        self_pay: all.self_pay - (total - v - f),
+        voucher: all.voucher - v,
+        free_voucher: all.free_voucher - f,
+    };
+    Ok((per_item, cap))
+}
+
+/// 한 학생의 엔진 입력 · 설정 (지금 자료).
+fn student_engine_input(conn: &Connection, workspace_id: i64, sid: i64) -> AppResult<(StudentInput, Config)> {
     let ctx = Ctx::load(conn, workspace_id)?;
     let grade: i64 =
         conn.query_row("SELECT grade FROM student WHERE id = ?1", params![sid], |r| r.get(0))?;
@@ -1066,15 +1110,28 @@ pub(crate) fn pre_refund_funds(
         voucher: budget_of[Program::Voucher.code()].0,
         free_voucher: budget_of[Program::FreeVoucher.code()].0,
     };
-    let units = refund_units(conn, workspace_id, Some(adjustment_id))?
-        .remove(&sid)
-        .unwrap_or_default();
-    let pre = settle::settle_student(&settle::pre_refund_input(&input, &units), &cfg);
-    let items = repo::cost_items(conn)?;
-    Ok(items
-        .iter()
-        .map(|it| (it.code.clone(), settle::unit_funds(&pre.allocs, enrollment_id, &it.code)))
-        .collect())
+    Ok((input, cfg))
+}
+
+/// 이 학생의 재원 지정 환불을 정산 엔진이 그대로 받아들이는가 (v0.1.14).
+///
+/// 저장 검증은 이것 하나다 — 정산 때와 **같은 함수**로 보므로, 저장은 됐는데 정산에서
+/// 막히는 일이 없다. 오류 문장의 항목코드는 항목 이름으로 바꾼다.
+/// `saving` — 지금 저장하는 기록. 지원금 몫이 0이어도(전액 수익자) 검사에 넣는다. 그래야
+/// "전액 수익자 7,000" 처럼 학생 전체 수익자 부담을 넘는 지정이 기본값으로 숨지 않는다.
+pub(crate) fn check_student_refunds(
+    conn: &Connection,
+    workspace_id: i64,
+    sid: i64,
+    saving: Option<i64>,
+) -> AppResult<()> {
+    let Some(units) = refund_units(conn, workspace_id, saving)?.remove(&sid) else {
+        return Ok(());
+    };
+    let (input, cfg) = student_engine_input(conn, workspace_id, sid)?;
+    settle::settle_with_refunds(&input, &cfg, &units)
+        .map(|_| ())
+        .map_err(|e| AppError::invalid(item_names(conn, &e)))
 }
 
 /// 학생 한 명의 **지금** 재원별 배분 (칸마다) — 환불·조정 창의 기준값 (v0.1.13).

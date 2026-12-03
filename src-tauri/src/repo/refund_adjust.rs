@@ -42,6 +42,16 @@ pub struct AdjustTarget {
     pub items: Vec<AdjustItem>,
 }
 
+/// 수강중 부서들 + 이 학생의 **학생 전체** 환불 전 재원 합계 (v0.1.14 — 재원별 환불 상한).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustTargets {
+    pub total_self_pay: i64,
+    pub total_voucher: i64,
+    pub total_free_voucher: i64,
+    pub list: Vec<AdjustTarget>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefundAdjustInput {
@@ -55,7 +65,7 @@ pub struct RefundAdjustInput {
 }
 
 /// 이 학생이 이 작업공간에서 **수강중인** 수강 건과 항목별 지금 금액 · 재원.
-pub fn targets(conn: &Connection, workspace_id: i64, student_id: i64) -> AppResult<Vec<AdjustTarget>> {
+pub fn targets(conn: &Connection, workspace_id: i64, student_id: i64) -> AppResult<AdjustTargets> {
     let items = repo::cost_items(conn)?;
     let mut st = conn.prepare(
         "SELECT e.id, d.name, d.class_name FROM enrollment e
@@ -97,7 +107,13 @@ pub fn targets(conn: &Connection, workspace_id: i64, student_id: i64) -> AppResu
             items: list,
         });
     }
-    Ok(out)
+    let t = crate::domain::settle::total_funds(&allocs);
+    Ok(AdjustTargets {
+        total_self_pay: t.self_pay,
+        total_voucher: t.voucher,
+        total_free_voucher: t.free_voucher,
+        list: out,
+    })
 }
 
 /// 환불 · 조정을 만든다. 만든 환불 기록 id.

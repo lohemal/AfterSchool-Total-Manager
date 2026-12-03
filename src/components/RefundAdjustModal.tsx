@@ -9,6 +9,9 @@
  *
  * 합계 숫자를 직접 고치지 않는다. 반드시 **작업공간 → 부서 → 항목**의 실제 수강 건에
  * 묶인 환불이다.
+ *
+ * 재원별 상한은 **학생 전체 환불 전 재원 사용액**이다 (v0.1.14). 항목 칸 아래 숫자는 그
+ * 항목의 기존 배분일 뿐 상한이 아니다.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,12 +19,36 @@ import { useState } from 'react'
 
 import { api, errorMessage } from '@/ipc/api'
 import { won } from '@/lib/format'
-import { defaultSplit, splitProblem } from '@/lib/refundFund'
+import { defaultSplits, type Funds, itemProblem, totalProblems } from '@/lib/refundFund'
 
 import { todayISO } from './AdjustmentToggle'
 import { Modal } from './Modal'
 import { useToast } from './Toast'
 import { Button, Empty, Field, Input, MoneyInput, Notice, Select } from './ui'
+
+/** 학생 전체 환불 전 재원 사용액(= 재원별 환불 상한)과 지금 지정한 합계 (v0.1.14) */
+export function FundCaps({ cap, sum }: { cap: Funds; sum: Funds }) {
+  const cell = (label: string, had: number, want: number) => (
+    <span style={{ marginRight: 18 }}>
+      {label} <b>{won(had)}원</b>
+      <span className="muted"> · 지정 </span>
+      <b style={{ color: want > had ? 'var(--red-600)' : undefined }}>{won(want)}원</b>
+    </span>
+  )
+  return (
+    <div className="notice notice--info" style={{ marginBottom: 10 }}>
+      <span aria-hidden>ℹ</span>
+      <div>
+        <b>환불 전 재원 사용액 (학생 전체 · 재원별 환불 상한)</b>
+        <div style={{ marginTop: 4 }}>
+          {cell('수익자 부담금', cap.selfPay, sum.selfPay)}
+          {cell('방과후 이용권', cap.voucher, sum.voucher)}
+          {cell('자유수강권', cap.freeVoucher, sum.freeVoucher)}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export interface AdjustWorkspace {
   id: number
@@ -58,18 +85,26 @@ export function RefundAdjustModal({
     queryKey: ['refund-adjust-targets', wsId, studentId],
     queryFn: () => api.refundAdjustTargets(wsId, studentId),
   })
-  const list = targets.data ?? []
+  const list = targets.data?.list ?? []
   const target = list.find((t) => t.enrollmentId === enrollmentId) ?? (list.length === 1 ? list[0] : undefined)
+  const cap: Funds = {
+    selfPay: targets.data?.totalSelfPay ?? 0,
+    voucher: targets.data?.totalVoucher ?? 0,
+    freeVoucher: targets.data?.totalFreeVoucher ?? 0,
+  }
 
-  const rows = (target?.items ?? []).map((it) => {
-    const c = cells[it.itemCode] ?? { refund: 0, voucher: 0, freeVoucher: 0, touched: false }
-    const base = { refund: c.refund, preSelfPay: it.selfPay, preVoucher: it.voucher, preFreeVoucher: it.freeVoucher }
-    // 재원 칸을 손대기 전에는 수익자 우선 기본값을 따라간다
-    const split = c.touched ? { voucher: c.voucher, freeVoucher: c.freeVoucher } : defaultSplit(base)
+  const items = target?.items ?? []
+  const cellOf = (code: string) => cells[code] ?? { refund: 0, voucher: 0, freeVoucher: 0, touched: false }
+  // 재원 칸을 손대기 전에는 학생 전체 수익자 우선 기본값을 따라간다
+  const defaults = defaultSplits(
+    items.map((it) => cellOf(it.itemCode).refund),
+    cap,
+  )
+  const rows = items.map((it, i) => {
+    const c = cellOf(it.itemCode)
+    const split = c.touched ? { voucher: c.voucher, freeVoucher: c.freeVoucher } : defaults[i]
     const problem =
-      c.refund > it.charge
-        ? `지금 금액 ${won(it.charge)}원보다 많이 환불할 수 없습니다.`
-        : splitProblem(base, split.voucher, split.freeVoucher)
+      c.refund > it.charge ? `지금 금액 ${won(it.charge)}원보다 많이 환불할 수 없습니다.` : itemProblem(c.refund, split)
     return { it, refund: c.refund, ...split, self: c.refund - split.voucher - split.freeVoucher, problem }
   })
   const set = (code: string, patch: Partial<Cell>) =>
@@ -82,7 +117,9 @@ export function RefundAdjustModal({
     })
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0)
   const total = sum((r) => r.refund)
-  const bad = rows.some((r) => r.refund > 0 && r.problem)
+  const totals: Funds = { selfPay: sum((r) => r.self), voucher: sum((r) => r.voucher), freeVoucher: sum((r) => r.freeVoucher) }
+  const overs = target ? totalProblems(cap, totals) : []
+  const bad = rows.some((r) => r.refund > 0 && r.problem) || overs.length > 0
   const ready = !!target && total > 0 && !bad && note.trim() !== '' && occurredOn.trim() !== ''
 
   const save = useMutation({
@@ -118,8 +155,8 @@ export function RefundAdjustModal({
       footer={
         <>
           <span className="hint" style={{ marginRight: 'auto' }}>
-            총 환불 <b>{won(total)}</b>원 · 수익자 {won(sum((r) => r.self))} · 이용권 {won(sum((r) => r.voucher))} ·
-            자유수강권 {won(sum((r) => r.freeVoucher))}
+            총 환불 <b>{won(total)}</b>원 · 수익자 {won(totals.selfPay)} · 이용권 {won(totals.voucher)} ·
+            자유수강권 {won(totals.freeVoucher)}
           </span>
           <Button onClick={onClose}>취소</Button>
           <Button variant="primary" disabled={!ready || save.isPending} onClick={() => save.mutate()}>
@@ -179,6 +216,8 @@ export function RefundAdjustModal({
         </Empty>
       )}
 
+      {target && <FundCaps cap={cap} sum={totals} />}
+
       {target && (
         <div className="tableWrap">
           <table className="table">
@@ -208,25 +247,25 @@ export function RefundAdjustModal({
                   </td>
                   <td className="num">
                     {won(r.self)}
-                    <div className="hint">지금 {won(r.it.selfPay)}</div>
+                    <div className="hint">항목 기존 배분 {won(r.it.selfPay)}</div>
                   </td>
                   <td className="num">
                     <MoneyInput
                       value={r.voucher}
-                      disabled={r.refund === 0 || (r.it.voucher === 0 && r.voucher === 0)}
+                      disabled={r.refund === 0 || (cap.voucher === 0 && r.voucher === 0)}
                       onValue={(n) => set(r.it.itemCode, { voucher: n, touched: true })}
                       style={{ width: 96 }}
                     />
-                    <div className="hint">지금 {won(r.it.voucher)}</div>
+                    <div className="hint">항목 기존 배분 {won(r.it.voucher)}</div>
                   </td>
                   <td className="num">
                     <MoneyInput
                       value={r.freeVoucher}
-                      disabled={r.refund === 0 || (r.it.freeVoucher === 0 && r.freeVoucher === 0)}
+                      disabled={r.refund === 0 || (cap.freeVoucher === 0 && r.freeVoucher === 0)}
                       onValue={(n) => set(r.it.itemCode, { freeVoucher: n, touched: true })}
                       style={{ width: 96 }}
                     />
-                    <div className="hint">지금 {won(r.it.freeVoucher)}</div>
+                    <div className="hint">항목 기존 배분 {won(r.it.freeVoucher)}</div>
                   </td>
                   <td className="left">
                     {r.refund === 0 ? (
@@ -244,10 +283,19 @@ export function RefundAdjustModal({
         </div>
       )}
 
+      {overs.length > 0 && (
+        <Notice tone="bad">
+          {overs.map((m) => (
+            <div key={m}>{m}</div>
+          ))}
+        </Notice>
+      )}
+
       <div className="hint" style={{ marginTop: 10, lineHeight: 1.8 }}>
         수강을 취소하지 않고 돌려주는 돈입니다. 저장하면 학생 금액이 환불액만큼 줄고(수강중 그대로)
         [추가·취소 관리]에 환불 기록이 생깁니다. 재원은 기본이 <b>수익자 우선</b>이며, 방과후드림 환불
-        결과에 맞춰 이용권 · 자유수강권 환불액을 고치세요.
+        결과에 맞춰 이용권 · 자유수강권 환불액을 고치세요. 재원별 상한은 위의 <b>학생 전체 환불 전
+        재원 사용액</b>이고, 항목 칸 아래 숫자는 참고용입니다.
         <br />
         이 작업공간 정산은 <b>재정산 필요</b>가 됩니다. 다시 정산하면 재원별 배분과 지원금 사용 대장에
         반영됩니다. 기록을 지우면 금액과 재원 지정이 함께 되돌아갑니다.
