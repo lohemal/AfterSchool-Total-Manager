@@ -1005,7 +1005,10 @@ pub fn apply_fees(
         };
         if take {
             targets.entry(d.enrollment_id).or_default().push(d);
-        } else if d.is_overridden || (mode == "GUARDED" && d.is_protected) {
+        } else if mode == "GUARDED" {
+            // 고른 칸 가운데 지킨 것만 센다 — 고르지 않은 부서의 학생은 이 일과 무관하다
+            kept += i64::from(picked.contains(&(d.enrollment_id, d.item_code.as_str())));
+        } else if d.is_overridden {
             kept += 1;
         }
     }

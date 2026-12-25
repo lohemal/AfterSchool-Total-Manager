@@ -452,6 +452,11 @@ fn 학생_반영에서_조정과_환불이_있는_학생을_지킨다() {
         })
         .unwrap();
     assert_eq!((r.enrollments, r.kept), (1, 3));
+    let r = t
+        .db
+        .write(|c| repo::enrollment::apply_fees(c, t.ws, None, "GUARDED", &safe, "", &t.items))
+        .unwrap();
+    assert_eq!((r.enrollments, r.kept), (0, 0), "고르지 않은 수강은 세지 않는다");
     assert_eq!(t.charge(plain), 28_000);
     assert_eq!(
         (t.charge(refunded), t.charge(edited), t.charge(added), t.charge(cancelled)),
