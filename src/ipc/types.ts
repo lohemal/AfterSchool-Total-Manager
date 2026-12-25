@@ -271,8 +271,8 @@ export interface FeeDiff {
   current: number
   base: number
   isOverridden: boolean
-  /** 이 수강 건에 추가징수·환불 기록이 있는가 (v0.1.15) */
-  hasAdjustment: boolean
+  /** 이 수강 건에 학생별 수정이나 추가징수·환불 기록이 있는가 (v0.1.15) */
+  isProtected: boolean
 }
 
 export interface FeeDiffView {
@@ -285,7 +285,8 @@ export interface FeePick {
   itemCode: string
 }
 
-export type ApplyMode = 'KEEP_EDITED' | 'ALL' | 'SELECTED'
+/** GUARDED — 고른 칸 가운데 보호할 수강(isProtected)은 서버가 뺀다 */
+export type ApplyMode = 'KEEP_EDITED' | 'ALL' | 'SELECTED' | 'GUARDED'
 
 export interface ApplyResult {
   changed: number

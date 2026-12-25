@@ -282,8 +282,9 @@ pub struct FeeDiff {
     pub base: i64,
     /// 학생별로 따로 고쳐 둔 값인가
     pub is_overridden: bool,
-    /// 이 수강 건에 추가징수·환불 기록이 있는가 (v0.1.15)
-    pub has_adjustment: bool,
+    /// 이 **수강 건**에 학생별 수정 금액이나 추가징수·환불 기록이 있는가 (v0.1.15).
+    /// 다른 항목 때문이어도 참이다 — 수강료 일괄 계산은 그런 수강을 통째로 건너뛴다.
+    pub is_protected: bool,
 }
 
 /// 재반영에서 고른 칸 (SELECTED 방식)

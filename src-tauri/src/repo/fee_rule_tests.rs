@@ -427,18 +427,31 @@ fn 학생_반영에서_조정과_환불이_있는_학생을_지킨다() {
     let diffs = t.db.read(|c| repo::enrollment::fee_diff(c, t.ws, Some(d), &t.items)).unwrap();
     let safe: Vec<FeePick> = diffs
         .iter()
-        .filter(|x| !x.is_overridden && !x.has_adjustment)
+        .filter(|x| !x.is_protected)
         .map(|x| FeePick { enrollment_id: x.enrollment_id, item_code: x.item_code.clone() })
         .collect();
     assert_eq!(safe.iter().map(|p| p.enrollment_id).collect::<Vec<_>>(), vec![plain]);
-    assert!(diffs.iter().find(|x| x.enrollment_id == refunded).unwrap().has_adjustment);
-    assert!(diffs.iter().find(|x| x.enrollment_id == added).unwrap().has_adjustment);
+    assert!(diffs.iter().find(|x| x.enrollment_id == refunded).unwrap().is_protected);
+    assert!(diffs.iter().find(|x| x.enrollment_id == added).unwrap().is_protected);
 
     let kept = (t.count("billing_adjustment"), t.count("billing_adjustment_fund"));
-    t.db.write(|c| {
-        repo::enrollment::apply_fees(c, t.ws, Some(d), "SELECTED", &safe, "수강료 일괄 계산", &t.items)
-    })
-    .unwrap();
+    // 화면 자료가 옛것이라 보호할 수강까지 골라 보내도 서버가 지금 자료로 걸러 낸다
+    let all: Vec<FeePick> = diffs
+        .iter()
+        .map(|x| FeePick { enrollment_id: x.enrollment_id, item_code: x.item_code.clone() })
+        .collect();
+    let left = t
+        .db
+        .read(|c| repo::enrollment::drop_protected(c, t.ws, d, &all, &t.items))
+        .unwrap();
+    assert_eq!(left.iter().map(|p| p.enrollment_id).collect::<Vec<_>>(), vec![plain]);
+    let r = t
+        .db
+        .write(|c| {
+            repo::enrollment::apply_fees(c, t.ws, None, "GUARDED", &all, "수강료 일괄 계산", &t.items)
+        })
+        .unwrap();
+    assert_eq!((r.enrollments, r.kept), (1, 3));
     assert_eq!(t.charge(plain), 28_000);
     assert_eq!(
         (t.charge(refunded), t.charge(edited), t.charge(added), t.charge(cancelled)),

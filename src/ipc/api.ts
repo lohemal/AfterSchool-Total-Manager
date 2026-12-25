@@ -421,8 +421,15 @@ export const api = {
     departmentId: number,
     picks: FeePick[],
     register: DeltaRegister,
+    guarded = false,
   ) =>
-    invoke<BatchResult>('adjustment_batch_create', { workspaceId, departmentId, picks, register }),
+    invoke<BatchResult>('adjustment_batch_create', {
+      workspaceId,
+      departmentId,
+      picks,
+      register,
+      guarded,
+    }),
   adjustmentBatches: (workspaceId: number) =>
     invoke<BillingBatch[]>('adjustment_batches', { workspaceId }),
   /** 묶음을 한 번에 지운다. 딸린 기록마다 그 차액을 학생 금액에 되돌린다 */

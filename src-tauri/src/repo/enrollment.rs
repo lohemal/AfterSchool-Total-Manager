@@ -907,6 +907,8 @@ pub fn fee_diff(
                 c.item_code, c.amount, c.is_overridden,
                 COALESCE(f.amount, 0),
                 EXISTS (SELECT 1 FROM billing_adjustment b WHERE b.enrollment_id = e.id)
+                  OR EXISTS (SELECT 1 FROM charge x
+                              WHERE x.enrollment_id = e.id AND x.is_overridden = 1)
            FROM enrollment e
            JOIN student s        ON s.id = e.student_id
            JOIN department d     ON d.id = e.department_id
@@ -937,7 +939,7 @@ pub fn fee_diff(
                 current: r.get(10)?,
                 is_overridden: r.get::<_, i64>(11)? == 1,
                 base: r.get(12)?,
-                has_adjustment: r.get(13)?,
+                is_protected: r.get(13)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -972,6 +974,8 @@ pub fn fee_diff(
 /// * `KEEP_EDITED` — 학생별로 고친 금액은 그대로 두고 나머지만 맞춘다 (권장)
 /// * `ALL`         — 학생별 수정까지 포함해 전부 기준금액으로 맞춘다
 /// * `SELECTED`    — 미리보기에서 고른 칸만 맞춘다
+/// * `GUARDED`     — 고른 칸 가운데 **보호할 수강**(`FeeDiff::is_protected`)은 뺀다.
+///   수강료 일괄 계산이 쓴다. 화면이 옛 자료를 들고 있어도 여기서 지금 자료로 다시 거른다
 pub fn apply_fees(
     conn: &Connection,
     workspace_id: i64,
@@ -994,11 +998,14 @@ pub fn apply_fees(
             "ALL" => true,
             "KEEP_EDITED" => !d.is_overridden,
             "SELECTED" => picked.contains(&(d.enrollment_id, d.item_code.as_str())),
+            "GUARDED" => {
+                !d.is_protected && picked.contains(&(d.enrollment_id, d.item_code.as_str()))
+            }
             _ => return Err(AppError::invalid("알 수 없는 반영 방식입니다.")),
         };
         if take {
             targets.entry(d.enrollment_id).or_default().push(d);
-        } else if d.is_overridden {
+        } else if d.is_overridden || (mode == "GUARDED" && d.is_protected) {
             kept += 1;
         }
     }
@@ -1043,6 +1050,24 @@ pub fn apply_fees(
         kept,
         enrollments: targets.len() as i64,
     })
+}
+
+/// 고른 칸에서 보호할 수강을 뺀다. 차액 등록(`adjustment::create_batch`)과 **같은
+/// 트랜잭션**에서 불러야 한다.
+pub fn drop_protected(
+    conn: &Connection,
+    workspace_id: i64,
+    department_id: i64,
+    picks: &[FeePick],
+    items: &[CostItem],
+) -> AppResult<Vec<FeePick>> {
+    let locked: std::collections::HashSet<i64> =
+        fee_diff(conn, workspace_id, Some(department_id), items)?
+            .iter()
+            .filter(|d| d.is_protected)
+            .map(|d| d.enrollment_id)
+            .collect();
+    Ok(picks.iter().filter(|p| !locked.contains(&p.enrollment_id)).cloned().collect())
 }
 
 // ─────────────────────────────────────────────── 학생 상세정보

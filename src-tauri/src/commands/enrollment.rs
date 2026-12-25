@@ -362,9 +362,16 @@ pub fn adjustment_batch_create(
     department_id: i64,
     picks: Vec<FeePick>,
     register: crate::model::DeltaRegister,
+    // 수강료 일괄 계산에서 왔으면 참 — 학생별 수정·기존 기록이 있는 수강을 뺀다 (v0.1.15)
+    guarded: Option<bool>,
 ) -> AppResult<crate::model::BatchResult> {
     db.write(|c| {
         let items = repo::cost_items(c)?;
+        let picks = if guarded.unwrap_or(false) {
+            repo::enrollment::drop_protected(c, workspace_id, department_id, &picks, &items)?
+        } else {
+            picks
+        };
         repo::adjustment::create_batch(c, workspace_id, department_id, &picks, &register, &items)
     })
 }

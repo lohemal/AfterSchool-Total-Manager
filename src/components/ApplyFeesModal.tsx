@@ -79,11 +79,10 @@ export function ApplyFeesModal({
   const inScope = (diff.data?.rows ?? []).filter(
     (d) => !onlyDepartments || onlyDepartments.includes(d.departmentId),
   )
-  // 한 항목이라도 따로 고쳤거나 기록이 있으면 그 수강을 통째로 뺀다
+  // 한 항목이라도 따로 고쳤거나 기록이 있으면 그 수강을 통째로 뺀다. 여기는 보여 주는
+  // 것이고, 실제로 막는 것은 서버다(GUARDED) — 화면 자료가 옛것일 수 있기 때문이다.
   const locked = new Set(
-    guarded
-      ? inScope.filter((d) => d.isOverridden || d.hasAdjustment).map((d) => d.enrollmentId)
-      : [],
+    guarded ? inScope.filter((d) => d.isProtected).map((d) => d.enrollmentId) : [],
   )
   const rows = inScope.filter((d) => !locked.has(d.enrollmentId))
   const excluded = [
@@ -132,13 +131,14 @@ export function ApplyFeesModal({
           department!.id,
           targets.map((d) => ({ enrollmentId: d.enrollmentId, itemCode: d.itemCode })),
           { register: true, occurredOn: delta.occurredOn || null, note: delta.note },
+          guarded,
         )
         return { kind: 'batch' as const, r }
       }
       const r = await api.enrollmentApplyFees({
         workspaceId: app.workspaceId!,
         departmentId: department?.id ?? null,
-        mode,
+        mode: guarded ? 'GUARDED' : mode,
         picks:
           mode === 'SELECTED'
             ? rows
