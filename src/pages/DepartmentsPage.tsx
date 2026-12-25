@@ -270,20 +270,6 @@ export function DepartmentsPage() {
             />
             <Button
               small
-              onClick={() => setCalcOpen(true)}
-              title="자동 계산을 쓰는 부서의 수강료를 지금 기간으로 셈해 보고, 고른 부서만 반영합니다"
-            >
-              수강료 일괄 계산
-            </Button>
-            <Button
-              small
-              onClick={() => setImportOpen(true)}
-              title="앞선 작업공간의 계산 방식 · 단가 · 차시를 가져옵니다. 금액은 바뀌지 않습니다"
-            >
-              이전 작업공간 설정 가져오기
-            </Button>
-            <Button
-              small
               onClick={() => setApplyFor(one ?? 'all')}
               title={one ? `${one.name}의 기준금액을 수강생에게 반영합니다` : '모든 부서의 기준금액을 반영합니다'}
             >
@@ -304,6 +290,19 @@ export function DepartmentsPage() {
               <Search value={query} onValue={setQuery} placeholder="검색" />
             </Field>
             <Button onClick={() => setQuery('')}>초기화</Button>
+            <span className="toolbar__spacer" />
+            <Button
+              onClick={() => setCalcOpen(true)}
+              title="자동 계산을 쓰는 부서의 수강료를 지금 기간으로 셈해 보고, 고른 부서만 반영합니다"
+            >
+              수강료 일괄 계산
+            </Button>
+            <Button
+              onClick={() => setImportOpen(true)}
+              title="앞선 작업공간의 계산 방식 · 단가 · 차시를 가져옵니다. 금액은 바뀌지 않습니다"
+            >
+              이전 작업공간 설정 가져오기
+            </Button>
           </div>
         </div>
 
@@ -361,7 +360,7 @@ export function DepartmentsPage() {
         <DepartmentModal
           value={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={(feesChanged) => {
+          onSaved={(feesChanged, calculated) => {
             const dept = editing === 'new' ? null : editing
             setEditing(null)
             void qc.invalidateQueries()
@@ -370,7 +369,10 @@ export function DepartmentsPage() {
             // '추가징수·환불 대상으로 등록'을 고른다. 차이가 없으면 열지 않는다.
             if (feesChanged && dept && wsId !== null) {
               void api.enrollmentFeeDiff(wsId, dept.id).then((d) => {
-                if (d.rows.length > 0) setApplyFor(dept)
+                if (d.rows.length === 0) return
+                // 계산으로 바뀐 금액이면 일괄 계산과 똑같이 조정·환불이 있는 학생을 뺀다
+                if (calculated) setCalcApplied([dept.id])
+                else setApplyFor(dept)
               })
             }
           }}
@@ -492,8 +494,8 @@ function DepartmentModal({
 }: {
   value: Department | null
   onClose: () => void
-  /** `feesChanged` — 기존 부서의 기준금액이 바뀌었는가 */
-  onSaved: (feesChanged: boolean) => void
+  /** `feesChanged` — 기존 부서의 기준금액이 바뀌었는가. `calculated` — 자동 계산으로 */
+  onSaved: (feesChanged: boolean, calculated: boolean) => void
 }) {
   const app = useApp()
   const toast = useToast()
@@ -565,7 +567,7 @@ function DepartmentModal({
         fees.some(
           (f) => (value.fees.find((v) => v.itemCode === f.itemCode)?.amount ?? 0) !== f.amount,
         )
-      onSaved(feesChanged)
+      onSaved(feesChanged, applyCalc && setting.rules.length > 0)
     },
     onError: (e) => toast.bad(errorMessage(e)),
   })

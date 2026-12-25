@@ -187,7 +187,7 @@ export function FeeRuleEditor({
                         {c.formula}
                         {!applyCalc && c.calculated !== cur && (
                           <span className="tag tag--warn" style={{ marginLeft: 6 }}>
-                            지금 {won(cur)}
+                            다름
                           </span>
                         )}
                       </>
