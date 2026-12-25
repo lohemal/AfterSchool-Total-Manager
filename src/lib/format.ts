@@ -130,7 +130,7 @@ export function fundTone(code: string): string {
  * 늘 월요일부터 보므로 `월 화 수 목 금 토 일` 로 놓는다. 내림차순은 이
  * 비교기를 뒤집은 것이라 저절로 `일 토 금 목 수 화 월` 이 된다.
  */
-const DAY_ORDER = '월화수목금토일'
+export const DAY_ORDER = '월화수목금토일'
 
 /**
  * 요일 칸의 글을 요일 목록으로 읽는다.

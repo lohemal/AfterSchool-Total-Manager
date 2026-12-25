@@ -24,6 +24,7 @@ import { CustomFeePage } from '@/pages/CustomFeePage'
 import { RosterPage } from '@/pages/RosterPage'
 import { SelfPayPage } from '@/pages/SelfPayPage'
 import { SettlementPage } from '@/pages/SettlementPage'
+import { StartPage } from '@/pages/StartPage'
 import { StudentDetailPage } from '@/pages/StudentDetailPage'
 import { StudentsPage } from '@/pages/StudentsPage'
 import { SystemPage } from '@/pages/SystemPage'
@@ -82,6 +83,7 @@ function Shell({ onYearCreated }: { onYearCreated: () => void }) {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Guard>{<DashboardPage />}</Guard>} />
+          <Route path="start" element={<Guard>{<StartPage />}</Guard>} />
           <Route path="workspaces" element={<Guard>{<WorkspacesPage />}</Guard>} />
           <Route path="students" element={<Guard>{<StudentsPage />}</Guard>} />
           <Route path="eligibility" element={<Guard>{<EligibilityPage />}</Guard>} />

@@ -271,6 +271,8 @@ export interface FeeDiff {
   current: number
   base: number
   isOverridden: boolean
+  /** 이 수강 건에 추가징수·환불 기록이 있는가 (v0.1.15) */
+  hasAdjustment: boolean
 }
 
 export interface FeeDiffView {
@@ -1524,4 +1526,134 @@ export interface BulkResult {
   /** DONE | CASCADE | FAILED | NOT_RUN */
   outcome: string
   message: string
+}
+
+// ─────────────────────────────── 대시보드 비교
+
+export interface DashWorkspace {
+  id: number
+  name: string
+  startDate: string
+  endDate: string
+}
+
+export interface DashTotals {
+  /** 실수강 학생 수 (중복 제거) */
+  students: number
+  /** 수강 건수 */
+  enrollments: number
+}
+
+export type DashDeptStatus = 'BOTH' | 'CURRENT_ONLY' | 'PREVIOUS_ONLY' | 'CHECK'
+
+export interface DashDeptRow {
+  previousDepartmentId: number | null
+  currentDepartmentId: number | null
+  label: string
+  status: DashDeptStatus
+  previousCount: number
+  currentCount: number
+  /** `CHECK` 이면 견줄 짝이 없어 셋 다 null */
+  newCount: number | null
+  endedCount: number | null
+  keptCount: number | null
+}
+
+export interface DashCompare {
+  workspace: DashWorkspace
+  /** 견줄 작업공간이 없으면 null */
+  compare: DashWorkspace | null
+  compareIsLater: boolean
+  candidates: DashWorkspace[]
+  current: DashTotals
+  previous: DashTotals | null
+  rows: DashDeptRow[]
+}
+
+export interface DashStudent {
+  id: number
+  grade: number
+  classNo: string
+  studentNo: number
+  name: string
+}
+
+export interface DashDeptDetail {
+  workspace: DashWorkspace
+  compare: DashWorkspace
+  row: DashDeptRow
+  newStudents: DashStudent[]
+  endedStudents: DashStudent[]
+  keptStudents: DashStudent[]
+  /** `CHECK` 일 때만 */
+  unmatchedStudents: DashStudent[]
+}
+
+// ─────────────────────────────────────────────── 수강료 자동 계산 (v0.1.15)
+
+export type FeeUnit = 'PER_SESSION' | 'PER_TWO_SESSIONS' | 'PER_CLASS'
+
+export interface FeeRule {
+  itemCode: string
+  unit: FeeUnit
+  unitPrice: number
+}
+
+/** 부서 하나의 계산 방법. rules 에 없는 항목은 수기 입력이다 */
+export interface FeeSetting {
+  rules: FeeRule[]
+  daySessions: { day: string; sessions: number }[]
+}
+
+export interface ItemCalc {
+  itemCode: string
+  itemName: string
+  auto: boolean
+  current: number
+  calculated: number | null
+  formula: string
+  problem: string | null
+}
+
+export interface DeptCalc {
+  departmentId: number
+  deptLabel: string
+  days: string
+  enrollmentCount: number
+  hasRule: boolean
+  plannedDays: number
+  closedDays: number
+  extraDays: number
+  classes: number
+  sessions: number
+  sessionList: SessionDay[]
+  items: ItemCalc[]
+  currentTotal: number
+  newTotal: number
+  changed: boolean
+  problem: string | null
+}
+
+export interface FeeCalcReport {
+  workspaceName: string
+  startDate: string
+  endDate: string
+  closures: Closure[]
+  rows: DeptCalc[]
+}
+
+export interface FeeDraft {
+  departmentId: number | null
+  days: string
+  customSessions: number
+  fees: Fee[]
+  setting: FeeSetting
+}
+
+export type FeeImportStatus = 'READY' | 'HAS_SETTING' | 'SOURCE_MANUAL' | 'NO_MATCH' | 'AMBIGUOUS'
+
+export interface FeeImportPreview {
+  sourceId: number | null
+  candidates: [number, string][]
+  rows: { departmentId: number; deptLabel: string; status: FeeImportStatus; sourceText: string }[]
 }

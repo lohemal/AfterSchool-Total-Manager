@@ -151,3 +151,67 @@ pub fn custom_fee_export(
     let dir = db.export_dir();
     db.read(|c| crate::excel::export_custom_fee(c, workspace_id, &dir))
 }
+
+// ─────────────────────────────────────────────── 수강료 자동 계산 (v0.1.15)
+
+use crate::repo::fee_rule;
+
+/// 부서와 계산 방법을 한 트랜잭션으로 저장한다. `id` 가 없으면 새로 만든다.
+#[tauri::command]
+pub fn department_save(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    id: Option<i64>,
+    input: DepartmentInput,
+    setting: Option<fee_rule::FeeSetting>,
+) -> AppResult<i64> {
+    db.write(|c| fee_rule::save_department(c, workspace_id, id, &input, setting.as_ref()))
+}
+
+#[tauri::command]
+pub fn fee_rule_get(db: State<'_, Db>, department_id: i64) -> AppResult<fee_rule::FeeSetting> {
+    db.read(|c| fee_rule::get(c, department_id))
+}
+
+/// 저장하기 전의 계산. 아무것도 쓰지 않는다.
+#[tauri::command]
+pub fn fee_rule_draft(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    draft: fee_rule::FeeDraft,
+) -> AppResult<fee_rule::DeptCalc> {
+    db.read(|c| fee_rule::draft(c, workspace_id, &draft))
+}
+
+#[tauri::command]
+pub fn fee_calc_preview(db: State<'_, Db>, workspace_id: i64) -> AppResult<fee_rule::FeeCalcReport> {
+    db.read(|c| fee_rule::preview(c, workspace_id))
+}
+
+#[tauri::command]
+pub fn fee_calc_apply(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    picks: Vec<fee_rule::FeeCalcPick>,
+) -> AppResult<fee_rule::FeeCalcResult> {
+    db.write(|c| fee_rule::apply(c, workspace_id, &picks))
+}
+
+#[tauri::command]
+pub fn fee_rule_import_preview(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    source_id: Option<i64>,
+) -> AppResult<fee_rule::ImportPreview> {
+    db.read(|c| fee_rule::import_preview(c, workspace_id, source_id))
+}
+
+#[tauri::command]
+pub fn fee_rule_import(
+    db: State<'_, Db>,
+    workspace_id: i64,
+    source_id: i64,
+    department_ids: Vec<i64>,
+) -> AppResult<i64> {
+    db.write(|c| fee_rule::import(c, workspace_id, source_id, &department_ids))
+}

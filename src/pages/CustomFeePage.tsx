@@ -440,14 +440,15 @@ function SessionModal({
 
 // ─────────────────────────────────────────────── 공통 휴업일
 
-function ClosureModal({
+export function ClosureModal({
   workspaceId,
   report,
   onClose,
   onChanged,
 }: {
   workspaceId: number
-  report: CustomFeeReport
+  /** 수강료 일괄 계산도 이 창을 쓴다 (v0.1.15) */
+  report: Pick<CustomFeeReport, 'startDate' | 'endDate' | 'closures'>
   onClose: () => void
   onChanged: () => void
 }) {
@@ -472,8 +473,8 @@ function ClosureModal({
       footer={<Button onClick={onClose}>닫기</Button>}
     >
       <div className="hint" style={{ marginBottom: 10 }}>
-        공휴일·재량휴업일처럼 <b>그날 예정된 모든 맞춤형 반</b>이 쉬는 날입니다. 어느 한 반만
-        쉬는 날은 그 반의 [수업일 관리]에서 휴강으로 두세요. 그쪽에 적어 둔 값이 있으면 그것이
+        공휴일·재량휴업일처럼 <b>그날 예정된 모든 반</b>이 쉬는 날입니다. 맞춤형 강사료와
+        부서 수강료 자동 계산에 함께 쓰입니다. 어느 한 반만 쉬는 날은 그 반의 [수업일 관리]에서 휴강으로 두세요. 그쪽에 적어 둔 값이 있으면 그것이
         휴업일보다 앞섭니다.
       </div>
 
@@ -511,7 +512,7 @@ function ClosureModal({
 
       {report.closures.length === 0 ? (
         <Empty title="등록된 휴업일이 없습니다">
-          공휴일이나 재량휴업일을 넣으면 그날 예정된 모든 맞춤형 반에서 빠집니다.
+          공휴일이나 재량휴업일을 넣으면 그날 예정된 모든 반에서 빠집니다.
         </Empty>
       ) : (
         <table className="table">

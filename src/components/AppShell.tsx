@@ -1,76 +1,14 @@
 /** 왼쪽 고정 Sidebar + 상단 학년도·작업공간 표시 (요구사항 §35). */
 
 import { useQuery } from '@tanstack/react-query'
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { api } from '@/ipc/api'
+import { GROUPS, groupOf, load, type NavItem, reveal, setAll, store, TOP } from '@/lib/nav'
 import { useApp } from '@/lib/useApp'
 
 import { Select } from './ui'
-
-interface Item {
-  to: string
-  label: string
-  /** 아직 만들지 않은 화면에 붙는 표시 */
-  soon?: string
-  /** 사람이 확인해야 할 것이 몇 건인지 알리는 표시 */
-  badge?: 'adjustment'
-}
-
-const NAV: { group: string | null; items: Item[] }[] = [
-  { group: null, items: [{ to: '/', label: '대시보드' }] },
-  {
-    group: '기초 데이터',
-    items: [
-      { to: '/workspaces', label: '작업공간' },
-      { to: '/students', label: '학생정보' },
-      { to: '/eligibility', label: '지원대상자' },
-      { to: '/departments', label: '부서정보' },
-    ],
-  },
-  {
-    group: '수강 관리',
-    items: [
-      { to: '/roster', label: '수강생 명단' },
-      { to: '/capacity', label: '부서별 수강현황' },
-      { to: '/student-detail', label: '학생 상세정보' },
-      { to: '/adjustments', label: '추가·취소 관리', badge: 'adjustment' },
-      { to: '/changes', label: '변경 이력' },
-    ],
-  },
-  {
-    group: '정산 관리',
-    items: [
-      { to: '/settlement', label: '정산 데이터 생성' },
-      { to: '/self-pay', label: '수익자' },
-      { to: '/voucher', label: '방과후 이용권' },
-      { to: '/free-voucher', label: '자유수강권' },
-      { to: '/dream-payment', label: '방과후드림 결제관리' },
-    ],
-  },
-  {
-    group: '지원금 사용 대장',
-    items: [
-      { to: '/ledger/voucher', label: '방과후 지원금' },
-      { to: '/ledger/free-voucher', label: '자유수강권' },
-    ],
-  },
-  {
-    group: '행정자료',
-    items: [
-      { to: '/proposal', label: '품의 양식 받기' },
-      { to: '/fee-report', label: '학생별 징수 내역' },
-      { to: '/custom-fee', label: '맞춤형 강사료' },
-    ],
-  },
-  {
-    group: '시스템',
-    items: [
-      { to: '/policy', label: '학년도 지원금 설정' },
-      { to: '/system', label: '백업·복원·업데이트' },
-    ],
-  },
-]
 
 export function AppShell() {
   const app = useApp()
@@ -84,6 +22,36 @@ export function AppShell() {
   })
   const needsCheck = needs.data ?? 0
 
+  // 메뉴 접기·펼치기 (v0.1.15). 마지막 상태를 이 PC 에 기억한다.
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(load)
+  useEffect(() => store(open), [open])
+  // 바로가기로 옮겨 오면 그 메뉴의 그룹만 펼친다. 주소가 바뀔 때만 보므로, 사람이 지금
+  // 화면의 그룹을 접는 것은 막지 않는다.
+  useEffect(() => setOpen((s) => reveal(s, pathname)), [pathname])
+  const here = groupOf(pathname)
+  const allOpen = GROUPS.every((g) => open[g.key])
+
+  const link = (it: NavItem) => (
+    <NavLink
+      key={it.to}
+      to={it.to}
+      end={it.to === '/'}
+      className={({ isActive }) => (isActive ? 'sidebar__link sidebar__link--on' : 'sidebar__link')}
+    >
+      {it.label}
+      {it.badge === 'adjustment' && needsCheck > 0 && (
+        <span
+          className="tag tag--warn"
+          style={{ marginLeft: 6, padding: '0 6px' }}
+          title="금액이 달라져 확인이 필요한 내역"
+        >
+          ● {needsCheck}
+        </span>
+      )}
+    </NavLink>
+  )
+
   return (
     <div className="shell">
       <nav className="sidebar">
@@ -92,33 +60,47 @@ export function AppShell() {
           <small>{app.year ? app.year.name : '학년도 없음'}</small>
         </div>
 
-        {NAV.map((g, i) => (
-          <div className="sidebar__group" key={i}>
-            {g.group && <div className="sidebar__groupLabel">{g.group}</div>}
-            {g.items.map((it) => (
-              <NavLink
-                key={it.to}
-                to={it.to}
-                end={it.to === '/'}
-                className={({ isActive }) =>
-                  isActive ? 'sidebar__link sidebar__link--on' : 'sidebar__link'
-                }
-              >
-                {it.label}
-                {it.soon && <span className="sidebar__soon">{it.soon}</span>}
-                {it.badge === 'adjustment' && needsCheck > 0 && (
-                  <span
-                    className="tag tag--warn"
-                    style={{ marginLeft: 6, padding: '0 6px' }}
-                    title="금액이 달라져 확인이 필요한 내역"
-                  >
-                    ● {needsCheck}
-                  </span>
-                )}
-              </NavLink>
-            ))}
+        <div className="sidebar__menu">
+          <div className="sidebar__top">
+            {TOP.map(link)}
+            <button
+              type="button"
+              className="sidebar__all"
+              onClick={() => setOpen(setAll(!allOpen))}
+            >
+              {allOpen ? '모두 접기' : '모두 펼치기'}
+            </button>
           </div>
-        ))}
+
+          {GROUPS.map((g) => {
+            const on = open[g.key]
+            // 접힌 그룹 안에 지금 화면이나 확인할 것이 있으면 제목에서 알린다
+            const hidden = !on && here === g.key
+            const alert = !on && needsCheck > 0 && g.items.some((i) => i.badge === 'adjustment')
+            return (
+              <div className="sidebar__group" key={g.key}>
+                <button
+                  type="button"
+                  className={hidden ? 'sidebar__toggle sidebar__toggle--here' : 'sidebar__toggle'}
+                  aria-expanded={on}
+                  title={hidden ? '지금 보는 화면이 이 안에 있습니다' : undefined}
+                  onClick={() => setOpen((s) => ({ ...s, [g.key]: !s[g.key] }))}
+                >
+                  {g.label}
+                  {alert && (
+                    <span className="tag tag--warn" style={{ marginLeft: 6, padding: '0 6px' }}>
+                      ● {needsCheck}
+                    </span>
+                  )}
+                  <span className="sidebar__arrow" aria-hidden>
+                    {on ? '▾' : '▸'}
+                  </span>
+                </button>
+                {on && g.items.map(link)}
+              </div>
+            )
+          })}
+        </div>
       </nav>
 
       <div className="main">

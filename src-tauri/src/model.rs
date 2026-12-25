@@ -282,6 +282,8 @@ pub struct FeeDiff {
     pub base: i64,
     /// 학생별로 따로 고쳐 둔 값인가
     pub is_overridden: bool,
+    /// 이 수강 건에 추가징수·환불 기록이 있는가 (v0.1.15)
+    pub has_adjustment: bool,
 }
 
 /// 재반영에서 고른 칸 (SELECTED 방식)

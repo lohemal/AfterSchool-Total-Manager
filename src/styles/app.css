@@ -21,7 +21,38 @@
   color: #ffffff;
   display: flex;
   flex-direction: column;
+  /* 메뉴만 스크롤한다. 화면보다 길 때만 스크롤바가 생긴다 (v0.1.15) */
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sidebar__menu {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  padding-bottom: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.sidebar__top {
+  padding-top: 10px;
+}
+
+.sidebar__all {
+  display: block;
+  margin: 6px 14px 0 auto;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: #9fb6d6;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sidebar__all:hover {
+  color: #ffffff;
 }
 
 .sidebar__brand {
@@ -42,15 +73,44 @@
 }
 
 .sidebar__group {
-  padding: 14px 0 2px;
+  padding: 4px 0 2px;
 }
 
-.sidebar__groupLabel {
-  padding: 0 18px 6px;
-  font-size: 11px;
+/* 그룹 제목 전체가 접기·펼치기 단추다 */
+.sidebar__toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 14px 7px 18px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
   color: #9fb6d6;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar__toggle:hover {
+  color: #ffffff;
+  background: var(--navy-700);
+}
+
+/* 접힌 그룹 안에 지금 보는 화면이 있다 */
+.sidebar__toggle--here {
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--blue-200);
+}
+
+.sidebar__arrow {
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.sidebar__group .sidebar__link {
+  padding-left: 28px;
 }
 
 .sidebar__link {
@@ -75,12 +135,6 @@
   border-left-color: var(--blue-200);
   color: #ffffff;
   font-weight: 600;
-}
-
-.sidebar__soon {
-  margin-left: auto;
-  font-size: 10px;
-  color: #8fa6c6;
 }
 
 .main {

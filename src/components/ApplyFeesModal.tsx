@@ -12,7 +12,7 @@
  */
 
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '@/ipc/api'
 import type { ApplyMode, Department, FeeDiff } from '@/ipc/types'
@@ -49,19 +49,26 @@ function key(d: FeeDiff) {
 
 export function ApplyFeesModal({
   department,
+  onlyDepartments,
   onClose,
   onApplied,
 }: {
   /** null이면 이 작업공간의 모든 부서 */
   department: Department | null
+  /**
+   * 수강료 일괄 계산에서 이어 온 부서들 (v0.1.15). 주면 이 부서만 보이고, 학생별 수정이나
+   * 추가징수·환불 기록이 있는 수강은 **대상에서 뺀다** — 이미 안내한 금액이기 때문이다.
+   */
+  onlyDepartments?: number[]
   onClose: () => void
   onApplied: () => void
 }) {
   const app = useApp()
   const toast = useToast()
-  const [mode, setMode] = useState<ApplyMode>('KEEP_EDITED')
+  const guarded = onlyDepartments !== undefined
+  const [mode, setMode] = useState<ApplyMode>(guarded ? 'SELECTED' : 'KEEP_EDITED')
   const [picked, setPicked] = useState<string[]>([])
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(guarded ? '수강료 일괄 계산' : '')
 
   const diff = useQuery({
     queryKey: ['fee-diff', app.workspaceId, department?.id ?? null],
@@ -69,8 +76,30 @@ export function ApplyFeesModal({
     enabled: app.workspaceId !== null,
   })
 
-  const rows = diff.data?.rows ?? []
-  const overridden = diff.data?.overridden ?? 0
+  const inScope = (diff.data?.rows ?? []).filter(
+    (d) => !onlyDepartments || onlyDepartments.includes(d.departmentId),
+  )
+  // 한 항목이라도 따로 고쳤거나 기록이 있으면 그 수강을 통째로 뺀다
+  const locked = new Set(
+    guarded
+      ? inScope.filter((d) => d.isOverridden || d.hasAdjustment).map((d) => d.enrollmentId)
+      : [],
+  )
+  const rows = inScope.filter((d) => !locked.has(d.enrollmentId))
+  const excluded = [
+    ...new Map(
+      inScope
+        .filter((d) => locked.has(d.enrollmentId))
+        .map((d) => [d.enrollmentId, `${d.deptLabel} ${d.grade}-${d.classNo}-${d.studentNo} ${d.name}`]),
+    ).values(),
+  ]
+  const overridden = guarded ? 0 : (diff.data?.overridden ?? 0)
+
+  useEffect(() => {
+    if (guarded) setPicked(rows.map(key))
+    // 자료가 새로 올 때만 다시 고른다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diff.data])
 
   const targets = rows.filter((d) => {
     if (mode === 'ALL') return true
@@ -143,7 +172,9 @@ export function ApplyFeesModal({
 
   const title = department
     ? `부서금액 반영 — ${department.name}${department.className}`
-    : '부서금액 반영 — 전체 부서'
+    : guarded
+      ? `수강생 금액 반영 — 계산한 부서 ${onlyDepartments.length}개`
+      : '부서금액 반영 — 전체 부서'
 
   return (
     <Modal
@@ -180,6 +211,14 @@ export function ApplyFeesModal({
     >
       {diff.isLoading && <div className="hint">확인하는 중…</div>}
 
+      {excluded.length > 0 && (
+        <Notice tone="info">
+          학생별로 고친 금액이나 추가징수·환불 기록이 있는 <b>{excluded.length}건</b>은 그대로
+          둡니다: {excluded.join(', ')}. 필요하면 [학생별 수정]이나 [추가·취소 관리]에서 확인해
+          주세요.
+        </Notice>
+      )}
+
       {diff.data && rows.length === 0 && (
         <Empty title="반영할 것이 없습니다">
           수강생의 금액이 이미 부서 기준금액과 같습니다.
@@ -199,7 +238,7 @@ export function ApplyFeesModal({
           </Notice>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
-            {MODES.map((m) => (
+            {(guarded ? [] : MODES).map((m) => (
               <label
                 key={m.code}
                 style={{

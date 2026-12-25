@@ -7,10 +7,12 @@ pub mod adjustment;
 pub mod capacity;
 pub mod change_log;
 pub mod custom_fee;
+pub mod dashboard;
 pub mod department;
 pub mod dream;
 pub mod eligibility;
 pub mod fee_report;
+pub mod fee_rule;
 pub mod enrollment;
 pub mod policy;
 pub mod proposal;
@@ -107,6 +109,9 @@ mod revert_tests;
 
 #[cfg(test)]
 mod settle_detail_tests;
+
+#[cfg(test)]
+mod dashboard_tests;
 
 #[cfg(test)]
 mod ledger_tests;

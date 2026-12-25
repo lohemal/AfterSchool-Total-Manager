@@ -121,6 +121,14 @@ const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../../migrations/012_refund_fund_unlimited.sql"),
         fk_off: false,
     },
+    // 부서별 수강료 자동 계산 설정 — 새 표 둘. 자료판 트리거가 없고 기존 자료를
+    // 건드리지 않는다. 줄이 없는 기존 부서는 모두 수기 입력으로 남는다.
+    Migration {
+        version: 13,
+        name: "013_fee_rule",
+        sql: include_str!("../../migrations/013_fee_rule.sql"),
+        fk_off: false,
+    },
 ];
 
 pub fn latest_version() -> i32 {

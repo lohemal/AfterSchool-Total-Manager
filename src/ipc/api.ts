@@ -8,8 +8,15 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SortSpec } from '@/lib/sortSpec'
 
 import type {
+  DeptCalc,
+  FeeCalcReport,
+  FeeDraft,
+  FeeImportPreview,
+  FeeSetting,
   AdjustTargets,
   BulkResult,
+  DashCompare,
+  DashDeptDetail,
   BulkTarget,
   RefundAdjustInput,
   RefundFundInput,
@@ -518,6 +525,22 @@ export const api = {
   dreamExport: (jobId: number, path: string, outPath: string, transferDate: string) =>
     invoke<DreamExport>('dream_export', { jobId, path, outPath, transferDate }),
 
+  // ── 대시보드 비교. compareId 가 null 이면 날짜상 바로 앞 작업공간
+  dashboardCompare: (workspaceId: number, compareId: number | null) =>
+    invoke<DashCompare>('dashboard_compare', { workspaceId, compareId }),
+  dashboardDeptDetail: (
+    workspaceId: number,
+    compareId: number,
+    previousDepartmentId: number | null,
+    currentDepartmentId: number | null,
+  ) =>
+    invoke<DashDeptDetail>('dashboard_dept_detail', {
+      workspaceId,
+      compareId,
+      previousDepartmentId,
+      currentDepartmentId,
+    }),
+
   // ── 지원금 사용 대장 (v0.1.13)
   ledgerView: (yearId: number, program: ProgramCode, periodId: number | null) =>
     invoke<Ledger>('ledger_view', { yearId, program, periodId }),
@@ -531,6 +554,28 @@ export const api = {
     periodId: number | null,
     studentId: number | null,
   ) => invoke<ExportResult>('ledger_detail_export', { yearId, program, periodId, studentId }),
+
+  // ── 수강료 자동 계산 (v0.1.15)
+  /** 부서와 계산 방법을 한 번에 저장한다. id 가 null 이면 새로 만든다 */
+  departmentSave: (
+    workspaceId: number,
+    id: number | null,
+    input: DepartmentInput,
+    setting: FeeSetting | null,
+  ) => invoke<number>('department_save', { workspaceId, id, input, setting }),
+  feeRuleGet: (departmentId: number) => invoke<FeeSetting>('fee_rule_get', { departmentId }),
+  feeRuleDraft: (workspaceId: number, draft: FeeDraft) =>
+    invoke<DeptCalc>('fee_rule_draft', { workspaceId, draft }),
+  feeCalcPreview: (workspaceId: number) =>
+    invoke<FeeCalcReport>('fee_calc_preview', { workspaceId }),
+  feeCalcApply: (
+    workspaceId: number,
+    picks: { departmentId: number; expected: { itemCode: string; amount: number }[] }[],
+  ) => invoke<{ departmentIds: number[] }>('fee_calc_apply', { workspaceId, picks }),
+  feeRuleImportPreview: (workspaceId: number, sourceId: number | null) =>
+    invoke<FeeImportPreview>('fee_rule_import_preview', { workspaceId, sourceId }),
+  feeRuleImport: (workspaceId: number, sourceId: number, departmentIds: number[]) =>
+    invoke<number>('fee_rule_import', { workspaceId, sourceId, departmentIds }),
 }
 
 export type { Eligibility, Student, Department, Workspace, Year }

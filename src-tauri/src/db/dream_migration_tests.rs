@@ -131,7 +131,7 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
     let tables: Vec<String> = c
         .prepare(
             "SELECT name FROM sqlite_master
-              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' AND name <> 'billing_adjustment_fund' ORDER BY name",
+              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('billing_adjustment_fund', 'dept_fee_rule', 'dept_day_sessions') ORDER BY name",
         )
         .unwrap()
         .query_map([], |r| r.get(0))

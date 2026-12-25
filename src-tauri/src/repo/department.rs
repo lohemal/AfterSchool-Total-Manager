@@ -168,7 +168,7 @@ pub fn fees_of(conn: &Connection, department_id: i64) -> AppResult<Vec<Fee>> {
     Ok(rows)
 }
 
-fn save_fees(conn: &Connection, department_id: i64, fees: &[Fee]) -> AppResult<()> {
+pub(crate) fn save_fees(conn: &Connection, department_id: i64, fees: &[Fee]) -> AppResult<()> {
     for f in fees {
         if f.amount < 0 {
             return Err(AppError::invalid("금액은 0원 이상이어야 합니다."));

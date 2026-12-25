@@ -6,18 +6,21 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ApplyFeesModal } from '@/components/ApplyFeesModal'
 import { cmp, DataTable, type Column } from '@/components/DataTable'
 import { DeptFeeExcel } from '@/components/DeptFeeExcel'
 import { ExcelTools } from '@/components/ExcelTools'
+import { FeeCalcModal } from '@/components/FeeCalcModal'
+import { FeeRuleEditor } from '@/components/FeeRuleEditor'
+import { FeeRuleImportModal } from '@/components/FeeRuleImportModal'
 import { Confirm, Modal } from '@/components/Modal'
 import { StudentFeesModal } from '@/components/StudentFeesModal'
 import { useToast } from '@/components/Toast'
-import { Button, Card, Empty, Field, Input, MoneyInput, Notice, Search } from '@/components/ui'
+import { Button, Card, Empty, Field, Input, Notice, Search } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
-import type { Department, DepartmentInput, Fee } from '@/ipc/types'
+import type { Department, DepartmentInput, Fee, FeeSetting } from '@/ipc/types'
 import { won } from '@/lib/format'
 import { GRADES, gradeText, toggleGrade } from '@/lib/grades'
 import type { SortSpec } from '@/lib/sortSpec'
@@ -40,7 +43,21 @@ export function DepartmentsPage() {
   /** 부서금액 반영 팝업 — 부서 하나 또는 전체 */
   const [applyFor, setApplyFor] = useState<Department | 'all' | null>(null)
 
+  /** 수강료 자동 계산 (v0.1.15) */
+  const [calcOpen, setCalcOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  /** 일괄 계산으로 기준금액이 바뀐 부서 — 수강생 금액 반영으로 이어 간다 */
+  const [calcApplied, setCalcApplied] = useState<number[] | null>(null)
+
   const wsId = app.workspaceId
+
+  // 기간·휴업일이 바뀌어 계산 결과가 기준금액과 달라진 부서를 알린다. 고치지는 않는다.
+  const calc = useQuery({
+    queryKey: ['fee-calc', wsId],
+    queryFn: () => api.feeCalcPreview(wsId!),
+    enabled: wsId !== null,
+  })
+  const staleCalc = (calc.data?.rows ?? []).filter((r) => r.problem === null && r.changed)
 
   const list = useQuery({
     queryKey: ['departments', wsId, query],
@@ -207,6 +224,21 @@ export function DepartmentsPage() {
         </div>
       </Notice>
 
+      {staleCalc.length > 0 && (
+        <Notice
+          tone="warn"
+          actions={
+            <Button small variant="primary" onClick={() => setCalcOpen(true)}>
+              수강료 일괄 계산
+            </Button>
+          }
+        >
+          수업 일정이나 단가로 계산한 금액이 지금 기준금액과 다른 부서가{' '}
+          <b>{staleCalc.length}개</b> 있습니다: {staleCalc.map((r) => r.deptLabel).join(', ')}. 확인하고
+          반영하기 전까지 금액은 그대로입니다.
+        </Notice>
+      )}
+
       <Card
         flush
         title="부서 목록"
@@ -236,6 +268,20 @@ export function DepartmentsPage() {
               dept={one}
               onDone={() => void qc.invalidateQueries()}
             />
+            <Button
+              small
+              onClick={() => setCalcOpen(true)}
+              title="자동 계산을 쓰는 부서의 수강료를 지금 기간으로 셈해 보고, 고른 부서만 반영합니다"
+            >
+              수강료 일괄 계산
+            </Button>
+            <Button
+              small
+              onClick={() => setImportOpen(true)}
+              title="앞선 작업공간의 계산 방식 · 단가 · 차시를 가져옵니다. 금액은 바뀌지 않습니다"
+            >
+              이전 작업공간 설정 가져오기
+            </Button>
             <Button
               small
               onClick={() => setApplyFor(one ?? 'all')}
@@ -353,6 +399,47 @@ export function DepartmentsPage() {
         />
       )}
 
+      {calcOpen && (
+        <FeeCalcModal
+          workspaceId={wsId}
+          onClose={() => setCalcOpen(false)}
+          onApplied={(ids, students) => {
+            setCalcOpen(false)
+            void qc.invalidateQueries()
+            if (students && ids.length > 0) setCalcApplied(ids)
+          }}
+        />
+      )}
+
+      {importOpen && (
+        <FeeRuleImportModal
+          workspaceId={wsId}
+          onClose={() => setImportOpen(false)}
+          onDone={() => {
+            setImportOpen(false)
+            void qc.invalidateQueries()
+            setCalcOpen(true) // 가져온 방법으로 바로 셈해 본다
+          }}
+        />
+      )}
+
+      {calcApplied && (
+        <ApplyFeesModal
+          // 한 부서면 기존처럼 차액 추가징수·환불 등록도 고를 수 있다
+          department={
+            calcApplied.length === 1
+              ? (list.data?.find((d) => d.id === calcApplied[0]) ?? null)
+              : null
+          }
+          onlyDepartments={calcApplied}
+          onClose={() => setCalcApplied(null)}
+          onApplied={() => {
+            setCalcApplied(null)
+            void qc.invalidateQueries()
+          }}
+        />
+      )}
+
       {confirm === 'some' && (
         <Confirm
           danger
@@ -427,19 +514,55 @@ function DepartmentModal({
     customSessions: value?.customSessions ?? 0,
   })
 
-  const total = form.fees.reduce((s, f) => s + f.amount, 0)
+  // ── 수강료 자동 계산 (v0.1.15)
+  const saved = useQuery({
+    queryKey: ['fee-rule', value?.id],
+    queryFn: () => api.feeRuleGet(value!.id),
+    enabled: value !== null,
+    staleTime: 0,
+  })
+  const [draft, setDraft] = useState<FeeSetting | null>(
+    value ? null : { rules: [], daySessions: [] },
+  )
+  const [applyCalc, setApplyCalc] = useState(false)
+  useEffect(() => {
+    if (saved.isFetchedAfterMount && saved.data) setDraft((d) => d ?? saved.data)
+  }, [saved.data, saved.isFetchedAfterMount])
+  const setting = draft ?? { rules: [], daySessions: [] }
+
+  const calcInput = {
+    departmentId: value?.id ?? null,
+    days: form.days ?? '',
+    customSessions: form.customSessions,
+    fees: form.fees,
+    setting,
+  }
+  const calc = useQuery({
+    queryKey: ['fee-draft', app.workspaceId, calcInput],
+    queryFn: () => api.feeRuleDraft(app.workspaceId!, calcInput),
+    enabled: setting.rules.length > 0,
+    staleTime: 0,
+    placeholderData: (prev) => prev,
+  })
+  const waiting = setting.rules.length > 0 && applyCalc && (calc.isPlaceholderData || !calc.data)
+  const blocked = setting.rules.length > 0 && applyCalc && !!calc.data?.problem
+
+  /** 저장할 기준금액 — 켜 둔 때만 계산 결과로 바꾼다 */
+  const fees = form.fees.map((f) => {
+    const c = calc.data?.items.find((i) => i.itemCode === f.itemCode)
+    const auto = setting.rules.some((r) => r.itemCode === f.itemCode)
+    return auto && applyCalc && c?.calculated != null ? { ...f, amount: c.calculated } : f
+  })
 
   const save = useMutation({
-    mutationFn: async () => {
-      if (value) await api.departmentUpdate(value.id, form)
-      else await api.departmentCreate(app.workspaceId!, form)
-    },
+    mutationFn: () =>
+      api.departmentSave(app.workspaceId!, value?.id ?? null, { ...form, fees }, draft),
     onSuccess: () => {
       toast.ok('저장되었습니다.')
       // 기존 부서의 기준금액이 바뀌었는지 — 바뀌었으면 화면이 [금액 반영]을 이어 연다.
       const feesChanged =
         value !== null &&
-        form.fees.some(
+        fees.some(
           (f) => (value.fees.find((v) => v.itemCode === f.itemCode)?.amount ?? 0) !== f.amount,
         )
       onSaved(feesChanged)
@@ -462,7 +585,10 @@ function DepartmentModal({
       footer={
         <>
           <Button onClick={onClose}>취소</Button>
-          <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
+          <Button variant="primary" onClick={() => save.mutate()}
+            disabled={save.isPending || draft === null || waiting || blocked}
+            title={blocked ? '계산할 수 없는 항목이 있습니다. 고치거나 반영을 끄고 저장하세요' : undefined}
+          >
             {save.isPending ? '저장 중…' : '저장'}
           </Button>
         </>
@@ -594,43 +720,25 @@ function DepartmentModal({
       </div>
 
       <div style={{ height: 16 }} />
-      <div className="card__title" style={{ marginBottom: 8 }}>
-        기준 수강료
-      </div>
-
-      <div className="grid4">
-        {items.map((it) => (
-          <Field key={it.code} label={it.name}>
-            <MoneyInput
-              value={form.fees.find((f) => f.itemCode === it.code)?.amount ?? 0}
-              onValue={(n) => setFee(it.code, n)}
-            />
-          </Field>
-        ))}
-      </div>
-
-      <div
-        style={{
-          marginTop: 14,
-          display: 'flex',
-          justifyContent: 'flex-end',
-          alignItems: 'baseline',
-          gap: 8,
+      {saved.isError && <Notice tone="bad">{errorMessage(saved.error)}</Notice>}
+      <FeeRuleEditor
+        items={items}
+        days={form.days ?? ''}
+        onDays={(v) => {
+          setForm({ ...form, days: v })
+          setApplyCalc(true)
         }}
-      >
-        <span className="field__label">합계</span>
-        <span
-          style={{
-            fontSize: 18,
-            fontWeight: 700,
-            color: 'var(--navy-800)',
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {won(total)}
-        </span>
-        <span className="hint">원</span>
-      </div>
+        setting={setting}
+        onSetting={(s) => {
+          setDraft(s)
+          setApplyCalc(s.rules.length > 0)
+        }}
+        fees={form.fees}
+        onFee={setFee}
+        calc={setting.rules.length > 0 ? calc.data : undefined}
+        applyCalc={applyCalc}
+        onApplyCalc={setApplyCalc}
+      />
 
       <div style={{ height: 12 }} />
       <Field label="비고">

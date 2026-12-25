@@ -2,6 +2,7 @@
 //! 결과를 돌려줄 뿐이다. 그래야 업무 규칙이 화면과 분리된 채로 테스트된다.
 
 pub mod app;
+pub mod dashboard;
 pub mod department;
 pub mod dream;
 pub mod eligibility;

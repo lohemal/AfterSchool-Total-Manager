@@ -905,7 +905,8 @@ pub fn fee_diff(
         "SELECT e.id, s.id, s.grade, s.class_no, s.student_no, s.name,
                 d.id, d.name, d.class_name,
                 c.item_code, c.amount, c.is_overridden,
-                COALESCE(f.amount, 0)
+                COALESCE(f.amount, 0),
+                EXISTS (SELECT 1 FROM billing_adjustment b WHERE b.enrollment_id = e.id)
            FROM enrollment e
            JOIN student s        ON s.id = e.student_id
            JOIN department d     ON d.id = e.department_id
@@ -936,6 +937,7 @@ pub fn fee_diff(
                 current: r.get(10)?,
                 is_overridden: r.get::<_, i64>(11)? == 1,
                 base: r.get(12)?,
+                has_adjustment: r.get(13)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

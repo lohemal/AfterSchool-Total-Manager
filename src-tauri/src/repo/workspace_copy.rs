@@ -157,6 +157,9 @@ pub fn run(
                 custom_sessions: d.custom_sessions,
             },
         )?;
+        // 수강료 계산 방법(단가 · 단위 · 요일별 차시)도 함께 온다. 금액은 위에서 기준금액을
+        // 그대로 가져왔고, 새 기간 기준 재계산은 사람이 [수강료 일괄 계산]에서 확정한다.
+        repo::fee_rule::copy(conn, d.id, new_id)?;
         dept_map.insert(d.id, new_id);
         out.departments += 1;
     }

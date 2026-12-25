@@ -45,7 +45,7 @@ use crate::repo;
 
 /// 사람이 손댄 날짜 한 줄.
 #[derive(Debug, Clone)]
-struct Exception {
+pub(crate) struct Exception {
     sessions: i64,
     reason: String,
 }
@@ -146,16 +146,53 @@ fn load_exceptions(
     Ok(out)
 }
 
-/// 부서 한 줄을 셈한다. 날짜 차례는 늘 이른 것부터.
-fn reckon(
-    d: &Dept,
-    start: NaiveDate,
-    end: NaiveDate,
-    closed: &HashMap<String, String>,
-    exceptions: &HashMap<String, Exception>,
-    rate: i64,
-) -> CustomFeeRow {
-    let day_names = parse_days(&d.days);
+/// 작업공간의 달력 — 기간 · 공통 휴업일 · 부서별 예외. 한 번 읽어 모든 부서에 쓴다.
+///
+/// 맞춤형 강사료와 부서 수강료 자동 계산(`fee_rule`)이 **함께 쓴다.** 두 화면이
+/// 수업일을 따로 세면 같은 부서의 수업 횟수가 두 곳에서 달라진다.
+pub(crate) struct Calendar {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    /// 휴업일 → 사유
+    closed: HashMap<String, String>,
+    exceptions: HashMap<i64, HashMap<String, Exception>>,
+}
+
+pub(crate) fn calendar(conn: &Connection, workspace_id: i64) -> AppResult<Calendar> {
+    let ws = repo::year::get_workspace(conn, workspace_id)?;
+    let closed = closures(conn, workspace_id)?
+        .iter()
+        .map(|c| {
+            let why = if c.reason.trim().is_empty() {
+                "휴업일".to_string()
+            } else {
+                c.reason.clone()
+            };
+            (c.date.clone(), why)
+        })
+        .collect();
+    Ok(Calendar {
+        start: parse(&ws.start_date)?,
+        end: parse(&ws.end_date)?,
+        closed,
+        exceptions: load_exceptions(conn, workspace_id)?,
+    })
+}
+
+/// 부서 하나의 날짜별 수업 — 셈 차례(파일 머리말)를 그대로 따른다. 이른 날짜부터.
+///
+/// `base` 는 요일 한 글자를 받아 그 요일의 기본 차시를 준다. 돌려주는 두 번째 값은
+/// 예정일 수다.
+pub(crate) fn session_days(
+    cal: &Calendar,
+    department_id: i64,
+    days: &str,
+    base: &dyn Fn(&str) -> i64,
+) -> (Vec<SessionDay>, i64) {
+    let empty = HashMap::new();
+    let exceptions = cal.exceptions.get(&department_id).unwrap_or(&empty);
+    let (start, end, closed) = (cal.start, cal.end, &cal.closed);
+    let day_names = parse_days(days);
     let planned: Vec<NaiveDate> = dates_on_weekdays(start, end, &day_names);
     let planned_set: HashSet<String> = planned.iter().map(|x| fmt(*x)).collect();
 
@@ -170,7 +207,7 @@ fn reckon(
             Some(e) => (e.sessions, e.reason.clone(), true),
             None => match closure_reason {
                 Some(why) => (0, why.clone(), false),
-                None => (d.base_sessions, String::new(), false),
+                None => (base(weekday_label(*date)), String::new(), false),
             },
         };
         list.push(SessionDay {
@@ -212,8 +249,12 @@ fn reckon(
     }
 
     list.sort_by(|a, b| a.date.cmp(&b.date));
+    (list, planned.len() as i64)
+}
 
-    let planned_days = planned.len() as i64;
+/// 부서 한 줄을 셈한다.
+fn reckon(d: &Dept, cal: &Calendar, rate: i64) -> CustomFeeRow {
+    let (list, planned_days) = session_days(cal, d.id, &d.days, &|_| d.base_sessions);
     let closed_days = list
         .iter()
         .filter(|s| s.kind == SessionKind::Closed)
@@ -303,38 +344,10 @@ pub fn report(conn: &Connection, workspace_id: i64, include_all: bool) -> AppRes
     let year = repo::year::get_year(conn, ws.year_id)?;
     let rate = rate_of_year(conn, ws.year_id)?;
 
-    let start = parse(&ws.start_date)?;
-    let end = parse(&ws.end_date)?;
-
+    let cal = calendar(conn, workspace_id)?;
     let depts = load_departments(conn, workspace_id, include_all)?;
     let closure_rows = closures(conn, workspace_id)?;
-    let closed: HashMap<String, String> = closure_rows
-        .iter()
-        .map(|c| {
-            let why = if c.reason.trim().is_empty() {
-                "휴업일".to_string()
-            } else {
-                c.reason.clone()
-            };
-            (c.date.clone(), why)
-        })
-        .collect();
-    let exceptions = load_exceptions(conn, workspace_id)?;
-
-    let empty: HashMap<String, Exception> = HashMap::new();
-    let rows: Vec<CustomFeeRow> = depts
-        .iter()
-        .map(|d| {
-            reckon(
-                d,
-                start,
-                end,
-                &closed,
-                exceptions.get(&d.id).unwrap_or(&empty),
-                rate,
-            )
-        })
-        .collect();
+    let rows: Vec<CustomFeeRow> = depts.iter().map(|d| reckon(d, &cal, rate)).collect();
 
     // 맞춤형이 아닌 부서까지 보여 줄 때도 합계는 **맞춤형만** 더한다 —
     // 0차시 부서는 강사료가 없으니 합계가 달라지지 않지만, 반 수가 부풀면
@@ -357,7 +370,7 @@ pub fn report(conn: &Connection, workspace_id: i64, include_all: bool) -> AppRes
         end_date: ws.end_date,
         rate,
         summary,
-        orphans: find_orphans(&depts, start, end, &exceptions),
+        orphans: find_orphans(&depts, cal.start, cal.end, &cal.exceptions),
         closures: closure_rows,
         rows,
     })

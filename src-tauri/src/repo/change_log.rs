@@ -39,6 +39,8 @@ pub const DEPT_SESSION_EDIT: &str = "DEPT_SESSION_EDIT";
 pub const DEPT_SESSION_CLEAR: &str = "DEPT_SESSION_CLEAR";
 /// 맞춤형 차시당 단가 변경 (v0.1.8)
 pub const YEAR_RATE_EDIT: &str = "YEAR_RATE_EDIT";
+/// 부서 수강료 계산 설정 변경 (v0.1.15)
+pub const DEPT_RULE_EDIT: &str = "DEPT_RULE_EDIT";
 /// 학생 개별 추가징수·환불 등록 (v0.1.9)
 pub const ADJUST_ADD: &str = "ADJUST_ADD";
 /// 부서 일괄 추가징수·환불 등록·삭제 (v0.1.9)
@@ -70,6 +72,7 @@ pub fn kind_label(kind: &str) -> &'static str {
         DEPT_SESSION_EDIT => "수업일 조정",
         DEPT_SESSION_CLEAR => "수업일 조정 해제",
         YEAR_RATE_EDIT => "맞춤형 차시당 단가 변경",
+        DEPT_RULE_EDIT => "수강료 계산 설정 변경",
         ADJUST_ADD => "추가징수·환불 등록",
         ADJUST_BATCH_ADD => "부서 일괄 추가징수·환불",
         ADJUST_BATCH_DELETE => "부서 일괄 조정 삭제",
