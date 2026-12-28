@@ -146,6 +146,18 @@ describe('고친 본문과 연락처', () => {
   })
 })
 
+it('취소 묶음에 동명이인이 있으면 번호로 가르고 연락처도 제 줄에 붙는다', () => {
+  const g = groupNotices([
+    d({ id: 1, kind: 'CANCEL', studentNo: 12, phone: '010-0000-0012' }),
+    d({ id: 2, kind: 'CANCEL', studentNo: 13, phone: '010-0000-0013' }),
+  ])[0]
+  const r = setPhone(text(g), g, 'CANCEL', 'main', true)
+  expect(r.missed).toEqual([])
+  expect(r.text).toContain('2반 12번 김가명 학생\n  연락처: 010-0000-0012\n')
+  expect(r.text).toContain('2반 13번 김가명 학생\n  연락처: 010-0000-0013\n')
+  expect(setPhone(r.text, g, 'CANCEL', 'main', false).text).toBe(text(g))
+})
+
 it('목록을 상태·기간·이름으로 거른다', () => {
   const row = (o: Partial<NoticeRow>): NoticeRow => ({ ...SAMPLE, deptLabel: '로봇과학A반', ...o })
   const rows = [

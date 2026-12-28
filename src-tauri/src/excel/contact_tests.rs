@@ -209,6 +209,52 @@ fn 이름이_달라지는데_연락처가_남으면_알려_준다() {
 }
 
 #[test]
+fn 이름이_달라진_자리의_연락처는_사람이_골라야_저장된다() {
+    let f = F::new("renamed-pick");
+    let head = ["학년", "반", "번호", "이름", "주 연락처"];
+    let path = f.파일(&head, &[&["3", "1", "1", "박가명", ""]]);
+    let stage = || f.db.read(|c| excel::preview_students_in(c, f.year, &path)).unwrap().1;
+
+    assert!(excel::settle_renamed(stage(), None).is_err(), "고르지 않으면 저장하지 않는다");
+    let save = |clear| {
+        let staged = excel::settle_renamed(stage(), Some(clear)).unwrap();
+        f.db.write(|c| excel::commit(c, staged, f.year, None)).unwrap();
+        let s = f.학생(1);
+        (s.phone, s.phone2)
+    };
+    assert_eq!(save(true), (String::new(), String::new()), "전 학생 번호가 남지 않는다");
+
+    f.연락처(주, 보조);
+    let path = f.파일(&head, &[&["3", "1", "1", "박새명", ""]]);
+    let staged = f.db.read(|c| excel::preview_students_in(c, f.year, &path)).unwrap().1;
+    let staged = excel::settle_renamed(staged, Some(false)).unwrap();
+    f.db.write(|c| excel::commit(c, staged, f.year, None)).unwrap();
+    assert_eq!(f.학생(1).phone, 주, "개명이면 그대로 둔다");
+}
+
+#[test]
+fn 오류와_경고_목록에는_연락처를_옮겨_적지_않는다() {
+    let f = F::new("issues");
+    let head = ["학년", "반", "번호", "이름", "연락처", "보조 연락처"];
+    let path = f.파일(
+        &head,
+        &[
+            &["3", "1", "0", "이가명", "01000000008", ""],
+            &["3", "1", "1", "박가명", "1000000009", "0200000009"],
+        ],
+    );
+    let (p, _) = f.db.read(|c| excel::preview_students_in(c, f.year, &path)).unwrap();
+    assert_eq!((p.errors.len(), p.warnings.len()), (1, 1));
+    let issues: Vec<_> = p.errors.iter().chain(&p.warnings).cloned().collect();
+    let out = excel::export_issues(&issues, &p.headers, &f.dir).unwrap();
+    let text = 모든글(&out.path);
+    assert!(text.contains("이가명") && text.contains("(연락처 생략)"));
+    for v in ["01000000008", "1000000009", "0200000009", 주] {
+        assert!(!text.contains(v), "연락처가 오류 목록에 남았다");
+    }
+}
+
+#[test]
 fn 양식의_연락처_열은_글자_서식이다() {
     let f = F::new("template");
     let made = excel::template("students", &[], &f.dir).unwrap();

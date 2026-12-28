@@ -148,7 +148,7 @@ function NoticeBoard({ wsId }: { wsId: number }) {
   const [sort, setSort] = useState<SortSpec[]>([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
-  const [selected, setSelected] = useState<number[]>([])
+  const [marked, setSelected] = useState<number[]>([])
   const [composing, setComposing] = useState<number[] | null>(null)
 
   // 다른 화면에서 [안내 문자 작성]을 누르고 온 경우. 한 번만 연다
@@ -168,9 +168,11 @@ function NoticeBoard({ wsId }: { wsId: number }) {
     () => applySort(filterNotices(all, filter), sort, COMPARE, (a, b) => b.id - a.id),
     [all, filter, sort],
   )
+  // 문자 창에서 완료해 목록에서 빠진 줄이 다음 처리에 딸려 가지 않게, 보이는 줄만 고른 것으로 본다
   const pageCount = Math.max(1, Math.ceil(shown.length / pageSize))
   const at = Math.min(page, pageCount)
   const rows = shown.slice((at - 1) * pageSize, at * pageSize)
+  const selected = marked.filter((id) => rows.some((r) => r.id === id))
 
   const departments = useMemo(
     () =>

@@ -21,6 +21,8 @@ pub struct StudentRow {
     /// 다듬은 연락처. `None` 이면 기존 값을 그대로 둔다 — 열이 없거나 빈 칸이거나 검토 대상
     pub phone: Option<String>,
     pub phone2: Option<String>,
+    /// 이름이 달라지는데 전에 저장한 연락처가 남는 줄
+    pub renamed: bool,
 }
 
 /// 화면에서 저장하는 연락처 두 칸. 빈 글은 **지운다**는 뜻이다.

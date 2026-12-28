@@ -44,6 +44,7 @@ export type NoticeAction = (enrollmentId: number) => {
   label: string
   run: () => void
   keepMs: number
+  tag: string
 }
 
 /** 추가·취소·복원 직후에 문자 작성 창을 여는 화면이 쓴다. */
@@ -62,9 +63,9 @@ export function useNoticeCompose(): { action?: NoticeAction; modal: ReactNode } 
     }
   }, [])
 
-  async function open(enrollmentId: number) {
+  async function open(found: Promise<number | null>) {
     try {
-      const id = await api.noticeLatest(enrollmentId)
+      const id = await found
       if (id === null) toast.warn('안내 기록을 찾지 못했습니다.')
       else if (here.current) setIds([id])
       else navigate('/notices', { state: { compose: [id] } })
@@ -75,7 +76,17 @@ export function useNoticeCompose(): { action?: NoticeAction; modal: ReactNode } 
 
   return {
     action: on
-      ? (id) => ({ label: '안내 문자 작성', run: () => void open(id), keepMs: 10_000 })
+      ? (enrollmentId) => {
+          // 누를 때가 아니라 지금 찾는다 — 그사이 다시 추가·취소하면 다른 사건이 열린다
+          const found = api.noticeLatest(enrollmentId)
+          found.catch(() => {}) // 실패는 눌렀을 때 알린다
+          return {
+            label: '안내 문자 작성',
+            run: () => void open(found),
+            keepMs: 10_000,
+            tag: 'enrollNotice',
+          }
+        }
       : undefined,
     modal: ids && <NoticeComposeModal ids={ids} onClose={() => setIds(null)} />,
   }

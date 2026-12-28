@@ -78,6 +78,9 @@ pub fn excel_preview(
 
 /// `notice` 가 참이면 이번에 새로 생긴 수강을 안내 대상으로 적는다 (v0.1.16).
 /// 최초 명단 등록과 구별할 수 없어 사람이 고를 때만 한다.
+///
+/// `clear_renamed` 는 이름이 달라진 자리에 남은 연락처를 지울지다. 그런 줄이 있는데
+/// 고르지 않았으면 저장하지 않는다.
 #[tauri::command]
 pub fn excel_commit(
     db: State<'_, Db>,
@@ -86,8 +89,9 @@ pub fn excel_commit(
     year_id: i64,
     workspace_id: Option<i64>,
     notice: Option<bool>,
+    clear_renamed: Option<bool>,
 ) -> AppResult<ImportResult> {
-    let staged = stage.take(&token)?;
+    let staged = excel::settle_renamed(stage.take(&token)?, clear_renamed)?;
     db.write(|c| {
         if notice.unwrap_or(false) {
             excel::commit_with_notice(c, staged, year_id, workspace_id)

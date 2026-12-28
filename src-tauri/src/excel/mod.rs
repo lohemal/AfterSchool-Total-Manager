@@ -270,6 +270,39 @@ pub fn preview_students_in(
     student_sheet(path, Some((conn, year_id)))
 }
 
+/// 연락처 칸에 적힌 것이 있으면 가린다.
+fn hide_contact(cells: &[String], cols: &[Option<usize>]) -> Vec<String> {
+    let mut out = cells.to_vec();
+    for c in cols.iter().flatten() {
+        if let Some(v) = out.get_mut(*c).filter(|v| !v.trim().is_empty()) {
+            *v = "(연락처 생략)".into();
+        }
+    }
+    out
+}
+
+/// 이름이 달라진 자리의 연락처를 사람이 고른 대로 정한다.
+///
+/// 개명인지 다른 학생이 그 번호를 받은 것인지 프로그램은 모른다. 그대로 두면 전 학생의
+/// 번호가 새 학생 이름으로 강사에게 나갈 수 있어, 고르지 않으면 저장하지 않는다.
+pub fn settle_renamed(staged: Staged, clear: Option<bool>) -> AppResult<Staged> {
+    let Staged::Students(mut rows) = staged else {
+        return Ok(staged);
+    };
+    if rows.iter().any(|r| r.renamed) {
+        let clear = clear.ok_or_else(|| {
+            AppError::invalid("이름이 달라지는 학생의 연락처를 그대로 둘지 지울지 골라 주세요.")
+        })?;
+        if clear {
+            for r in rows.iter_mut().filter(|r| r.renamed) {
+                r.phone.get_or_insert_with(String::new);
+                r.phone2.get_or_insert_with(String::new);
+            }
+        }
+    }
+    Ok(Staged::Students(rows))
+}
+
 fn student_sheet(
     path: &Path,
     saved: Option<(&Connection, i64)>,
@@ -292,6 +325,8 @@ fn student_sheet(
 
     for (line, cells) in &sheet.rows {
         col.total += 1;
+        // 오류·경고 목록은 파일로 내려받을 수 있다. 거기에 번호를 옮겨 적지 않는다.
+        let shown = &hide_contact(cells, &[c_phone, c_phone2]);
         let grade = read::parse_int(sheet.cell(cells, Some(c_grade)));
         // read::text 를 거친 값이라 엑셀이 숫자로 넣은 1도 "1"로 들어온다.
         let class_no = class_no::normalize(sheet.cell(cells, Some(c_class)));
@@ -299,26 +334,26 @@ fn student_sheet(
         let name = sheet.cell(cells, Some(c_name)).trim().to_string();
 
         let (Some(grade), Some(student_no)) = (grade, student_no) else {
-            col.error(*line, cells, "학년과 번호는 숫자여야 합니다.");
+            col.error(*line, shown, "학년과 번호는 숫자여야 합니다.");
             continue;
         };
         let class_no = match class_no::check(&class_no) {
             Ok(v) => v,
             Err(msg) => {
-                col.error(*line, cells, &msg);
+                col.error(*line, shown, &msg);
                 continue;
             }
         };
         if !(1..=9).contains(&grade) || !(1..=99).contains(&student_no) {
-            col.error(*line, cells, "학년(1~9)·번호(1~99) 범위를 벗어났습니다.");
+            col.error(*line, shown, "학년(1~9)·번호(1~99) 범위를 벗어났습니다.");
             continue;
         }
         if name.is_empty() {
-            col.error(*line, cells, "이름이 비어 있습니다.");
+            col.error(*line, shown, "이름이 비어 있습니다.");
             continue;
         }
         if !seen.insert((grade, class_no.clone(), student_no)) {
-            col.error(*line, cells, "같은 학년·반·번호가 파일 안에 두 번 있습니다.");
+            col.error(*line, shown, "같은 학년·반·번호가 파일 안에 두 번 있습니다.");
             continue;
         }
 
@@ -341,6 +376,7 @@ fn student_sheet(
             contact.review += 1;
         }
 
+        let mut renamed = false;
         // 자리의 주인이 바뀌었는데 연락처를 새로 주지 않으면 전 학생 번호가 남는다.
         if let Some((conn, year_id)) = saved {
             if let Some((id, old)) =
@@ -350,6 +386,7 @@ fn student_sheet(
                 let stays = (phone.is_none() && !p.is_empty()) || (phone2.is_none() && !p2.is_empty());
                 if old != name && stays {
                     contact.renamed += 1;
+                    renamed = true;
                     notes.push(format!(
                         "이름이 달라집니다 (지금: {old}). 저장된 연락처가 그대로 남으니 확인해 주세요."
                     ));
@@ -357,7 +394,7 @@ fn student_sheet(
             }
         }
         if !notes.is_empty() {
-            col.warn(*line, cells, notes.join(" "));
+            col.warn(*line, shown, notes.join(" "));
         }
 
         col.keep(cells.clone());
@@ -369,6 +406,7 @@ fn student_sheet(
             note: sheet.cell(cells, c_note).to_string(),
             phone,
             phone2,
+            renamed,
         });
     }
 

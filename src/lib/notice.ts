@@ -212,14 +212,25 @@ export function phoneInTemplate(g: NoticeGroup, t: Templates, kind: NoticeKind, 
   return g.items.length === 1 && hasPhoneToken(t[kind], w)
 }
 
-function studentText(d: NoticeDetail): string {
-  const no = d.kind === 'ADD' ? ` ${d.studentNo}번` : ''
+/** 같은 학급에 이름이 같은 다른 학생이 이 묶음에 있는가 */
+const hasTwin = (d: NoticeDetail, all: NoticeDetail[]) =>
+  all.some(
+    (o) =>
+      o.studentNo !== d.studentNo &&
+      o.grade === d.grade &&
+      o.classNo === d.classNo &&
+      o.name.trim() === d.name.trim(),
+  )
+
+/** 취소 줄에는 번호를 적지 않지만, 동명이인이 함께 있으면 적어야 누구인지 가려진다. */
+function studentText(d: NoticeDetail, all: NoticeDetail[]): string {
+  const no = d.kind === 'ADD' || hasTwin(d, all) ? ` ${d.studentNo}번` : ''
   return `${d.grade}학년 ${classText(d.classNo)}${no} ${d.name}`
 }
 
-function batchLine(d: NoticeDetail): string {
+function batchLine(d: NoticeDetail, all: NoticeDetail[]): string {
   const cls = classText(d.deptClassName)
-  return `- ${cls ? `${cls}: ` : ''}${studentText(d)} 학생`
+  return `- ${cls ? `${cls}: ` : ''}${studentText(d, all)} 학생`
 }
 
 /** 그 줄이 우리가 넣은 연락처 줄인가. 뒤에 `(어머니)` 를 덧붙인 것도 같은 줄로 본다. */
@@ -232,11 +243,11 @@ function isPhoneLine(line: string | undefined, d: NoticeDetail, w: Which): boole
 const isAnyPhoneLine = (line: string | undefined) => /^\s*(보조 )?연락처:/.test(line ?? '')
 
 /** 고친 본문에서 이 학생의 줄을 찾는다. 한 줄로 가려낼 수 없으면 없는 것으로 본다. */
-function studentLines(lines: string[], d: NoticeDetail): number[] {
-  const auto = batchLine(d)
+function studentLines(lines: string[], d: NoticeDetail, all: NoticeDetail[]): number[] {
+  const auto = batchLine(d, all)
   const same = lines.flatMap((l, i) => (l === auto ? [i] : []))
   if (same.length > 0) return same
-  const core = studentText(d)
+  const core = studentText(d, all)
   const near = lines.flatMap((l, i) => {
     const at = l.indexOf(core)
     // '김가명' 을 찾다가 '김가명이' 의 줄을 잡지 않게 다음 글자까지 본다
@@ -282,7 +293,7 @@ export function setPhone(
       continue
     }
 
-    const mine = studentLines(lines, d)
+    const mine = studentLines(lines, d, g.items)
     if (on) {
       const at = mine.find((i) => phoneLineUnder(lines, i, d, w) < 0)
       if (mine.length === 0) missed.push(d.name)
@@ -297,7 +308,7 @@ export function setPhone(
       const others = new Set(
         g.items
           .filter((o) => o !== d)
-          .flatMap((o) => studentLines(lines, o).map((i) => phoneLineUnder(lines, i, o, w))),
+          .flatMap((o) => studentLines(lines, o, g.items).map((i) => phoneLineUnder(lines, i, o, w))),
       )
       at = lines.findIndex((l, i) => isPhoneLine(l, d, w) && !others.has(i))
     }
@@ -311,7 +322,7 @@ export function setPhone(
 function batchText(g: NoticeGroup): string {
   const part = (kind: NoticeKind) => {
     const list = g.items.filter((d) => d.kind === kind)
-    return list.length ? [`[${NOTICE_KIND[kind]}]`, ...list.map(batchLine), ''] : []
+    return list.length ? [`[${NOTICE_KIND[kind]}]`, ...list.map((d) => batchLine(d, g.items)), ''] : []
   }
   return [
     `선생님~ ${g.items[0].deptName} 수강생 변동사항 안내드립니다.`,

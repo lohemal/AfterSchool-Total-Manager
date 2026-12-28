@@ -76,9 +76,10 @@ function FeatureCard() {
   const change = (on: boolean) =>
     notice
       .set(on)
-      .then(() =>
-        toast.ok(on ? '수강 변동 안내를 다시 표시합니다.' : '수강 변동 안내를 숨겼습니다.'),
-      )
+      .then(() => {
+        if (!on) toast.dropAction('enrollNotice')
+        toast.ok(on ? '수강 변동 안내를 다시 표시합니다.' : '수강 변동 안내를 숨겼습니다.')
+      })
       .catch((e) => toast.bad(errorMessage(e)))
 
   return (

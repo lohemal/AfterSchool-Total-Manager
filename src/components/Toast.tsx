@@ -17,13 +17,16 @@ interface Item {
   tone: Tone
   text: string
   /** `keepMs`: 누를 시간이 필요한 알림을 조금 더 오래 둔다 */
-  action?: { label: string; run: () => void; keepMs?: number }
+  /** `tag`: 그 기능을 숨기면 떠 있는 알림도 함께 거두려고 붙인다 */
+  action?: { label: string; run: () => void; keepMs?: number; tag?: string }
 }
 
 interface Ctx {
   ok: (text: string, action?: Item['action']) => void
   warn: (text: string) => void
   bad: (text: string) => void
+  /** 이 표시가 붙은 단추를 떠 있는 알림에서 뺀다 */
+  dropAction: (tag: string) => void
 }
 
 const ToastCtx = createContext<Ctx | null>(null)
@@ -57,6 +60,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ok: (text, action) => push('ok', text, action),
       warn: (text) => push('warn', text),
       bad: (text) => push('bad', text),
+      dropAction: (tag) =>
+        setItems((prev) =>
+          prev.map((i) => (i.action?.tag === tag ? { ...i, action: undefined } : i)),
+        ),
     }),
     [push],
   )

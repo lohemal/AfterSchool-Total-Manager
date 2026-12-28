@@ -500,12 +500,19 @@ export const api = {
     invoke<EnrollmentFilterOptions>('enrollment_filter_options', { workspaceId }),
 
   /** `notice`: 새로 생긴 수강을 안내 대상으로도 적는다 (수강 명단만) */
-  excelCommit: (token: string, yearId: number, workspaceId?: number | null, notice = false) =>
+  excelCommit: (
+    token: string,
+    yearId: number,
+    workspaceId?: number | null,
+    notice = false,
+    clearRenamed: boolean | null = null,
+  ) =>
     invoke<ImportResult>('excel_commit', {
       token,
       yearId,
       workspaceId: workspaceId ?? null,
       notice,
+      clearRenamed,
     }),
   excelExport: (args: {
     kind: ImportKind

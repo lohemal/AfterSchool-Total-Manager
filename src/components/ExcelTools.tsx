@@ -51,9 +51,13 @@ export function ExcelTools({
   const [busy, setBusy] = useState(false)
   // 운영 중 명단 변경일 때만 안내 대상으로 올릴지 묻는다 (v0.1.16)
   const navigate = useNavigate()
-  const noticeOn = useFeature('enrollNotice').on
+  const notice = useFeature('enrollNotice')
+  /** 숨겨 둔 동안의 업로드 — 묻지 않고 '숨긴 동안 생긴 변동'으로 적는다 */
+  const [quiet, setQuiet] = useState(false)
   const [askNotice, setAskNotice] = useState(false)
   const [notify, setNotify] = useState(false)
+  /** 이름이 달라진 자리에 남은 연락처를 지울까. 고르기 전에는 저장하지 않는다 */
+  const [clearOld, setClearOld] = useState<boolean | null>(null)
   // 개인정보라 기억하지 않는다 — 화면을 열 때마다 미포함에서 시작한다
   const [withContact, setWithContact] = useState(false)
 
@@ -70,12 +74,16 @@ export function ExcelTools({
       if (typeof path !== 'string') return
       setBusy(true)
       const p = await api.excelPreview({ kind, path, yearId, workspaceId, program })
-      // 수강 자료가 하나도 없으면 최초 명단이므로 묻지 않는다
+      // 수강 자료가 하나도 없으면 최초 명단이므로 묻지 않는다. 모두 취소한 뒤일 수
+      // 있으므로 취소한 수강도 있는 것으로 본다
       const running =
-        kind === 'enrollments' && noticeOn && workspaceId
-          ? (await api.enrollmentPage(workspaceId, { status: 'ACTIVE' }, [], 1, 1)).total > 0
+        kind === 'enrollments' && workspaceId
+          ? (await api.enrollmentPage(workspaceId, {}, [], 1, 1)).total > 0
           : false
-      setAskNotice(running)
+      const hidden = notice.ready && !notice.on
+      setAskNotice(running && !hidden)
+      setQuiet(running && hidden)
+      setClearOld(null)
       setNotify(false)
       setPreview(p)
     } catch (e) {
@@ -93,13 +101,19 @@ export function ExcelTools({
         preview.token,
         yearId,
         workspaceId,
-        askNotice && notify,
+        quiet || (askNotice && notify),
+        clearOld,
       )
       setPreview(null)
       toast.ok(
         `새로 ${r.added}건, 갱신 ${r.updated}건을 저장했습니다.`,
         askNotice && notify && r.added > 0
-          ? { label: '수강 변동 안내 보기', run: () => navigate('/notices'), keepMs: 10_000 }
+          ? {
+              label: '수강 변동 안내 보기',
+              run: () => navigate('/notices'),
+              keepMs: 10_000,
+              tag: 'enrollNotice',
+            }
           : undefined,
       )
       onDone()
@@ -170,7 +184,11 @@ export function ExcelTools({
               <Button
                 variant="primary"
                 onClick={commit}
-                disabled={busy || preview.okCount === 0}
+                disabled={
+                  busy ||
+                  preview.okCount === 0 ||
+                  ((preview.contact?.renamed ?? 0) > 0 && clearOld === null)
+                }
               >
                 {busy ? '저장 중…' : `정상 ${preview.okCount}건 저장`}
               </Button>
@@ -225,9 +243,31 @@ export function ExcelTools({
               <br />
               연락처 열이 없거나 빈 칸이면 저장된 연락처를 그대로 둡니다.
               {preview.contact.renamed > 0 && (
-                <div style={{ color: 'var(--amber-600)' }}>
-                  이름이 달라지는 학생 <b>{preview.contact.renamed}명</b> — 전에 저장한 연락처가
-                  남으므로 확인이 필요합니다.
+                <div style={{ marginTop: 6 }}>
+                  <b style={{ color: 'var(--amber-600)' }}>
+                    이름이 달라지는 학생 {preview.contact.renamed}명에게 전에 저장한 연락처가 있습니다.
+                  </b>{' '}
+                  아래 경고 목록을 보고 하나를 골라야 저장할 수 있습니다.
+                  {(
+                    [
+                      [false, '같은 학생입니다 (개명·오타) — 연락처를 그대로 둡니다'],
+                      [true, '다른 학생으로 바뀌었습니다 — 새로 적지 않은 전 학생 연락처를 지웁니다'],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <label
+                      key={label}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+                    >
+                      <input
+                        type="radio"
+                        name="clearOld"
+                        checked={clearOld === v}
+                        onChange={() => setClearOld(v)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                  두 경우가 섞여 있으면 지우기를 고른 뒤 다시 입력하는 편이 안전합니다.
                 </div>
               )}
             </div>
