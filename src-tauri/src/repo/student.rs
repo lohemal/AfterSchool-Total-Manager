@@ -3,20 +3,32 @@
 //! `지원유형`은 컬럼이 아니라 `support_eligibility`에서 파생된다 (설계안 4-2).
 
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
+use serde::Deserialize;
 
-use crate::domain::class_no;
+use crate::domain::{class_no, phone};
 use crate::error::{AppError, AppResult};
 use crate::model::{Student, StudentFilter, StudentInput, TransferCheck};
 use crate::repo::required_text;
 
 /// Excel 업로드 한 줄. 검증을 마친 상태로 들어온다.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct StudentRow {
     pub grade: i64,
     pub class_no: String,
     pub student_no: i64,
     pub name: String,
     pub note: String,
+    /// 다듬은 연락처. `None` 이면 기존 값을 그대로 둔다 — 열이 없거나 빈 칸이거나 검토 대상
+    pub phone: Option<String>,
+    pub phone2: Option<String>,
+}
+
+/// 화면에서 저장하는 연락처 두 칸. 빈 글은 **지운다**는 뜻이다.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactInput {
+    pub phone: String,
+    pub phone2: String,
 }
 
 pub fn list(conn: &Connection, year_id: i64, f: &StudentFilter) -> AppResult<Vec<Student>> {
@@ -184,6 +196,24 @@ pub fn update(conn: &Connection, id: i64, input: &StudentInput) -> AppResult<()>
     Ok(())
 }
 
+/// 연락처 두 칸을 저장한다. 빈 글이면 지운다.
+///
+/// 회계와 무관하다 — `student` 의 자료판 트리거는 학년이 바뀔 때만 돈다.
+/// 변경이력에도 남기지 않는다. 번호를 다른 표에 한 벌 더 두지 않기 위해서다.
+pub fn contact_set(conn: &Connection, id: i64, main: &str, sub: &str) -> AppResult<()> {
+    let read = |label: &str, raw: &str| {
+        phone::normalize(raw).map_err(|m| AppError::invalid(format!("{label}: {m}")))
+    };
+    let n = conn.execute(
+        "UPDATE student SET phone = ?2, phone2 = ?3 WHERE id = ?1",
+        params![id, read("주 연락처", main)?, read("보조 연락처", sub)?],
+    )?;
+    if n == 0 {
+        return Err(AppError::not_found("학생을 찾지 못했습니다."));
+    }
+    Ok(())
+}
+
 /// 학생을 지운다. **잘못 넣었거나 두 번 넣은 자료를 치울 때만** 쓴다.
 ///
 /// ## 왜 자료가 딸린 학생을 막는가
@@ -251,6 +281,7 @@ pub fn delete_all(conn: &Connection, year_id: i64) -> AppResult<usize> {
 
 /// Excel 업로드 반영. `학년+반+번호`가 같은 학생은 이름·비고를 갱신하고,
 /// 없는 행만 새로 만든다 (설계안 0-10). 기존 학생을 지우지 않는다.
+/// 연락처는 값이 있을 때만 바꾼다 — 빈 칸을 올렸다고 지워지지 않는다.
 pub fn upsert_bulk(conn: &Connection, year_id: i64, rows: &[StudentRow]) -> AppResult<(usize, usize)> {
     let mut added = 0;
     let mut updated = 0;
@@ -266,16 +297,18 @@ pub fn upsert_bulk(conn: &Connection, year_id: i64, rows: &[StudentRow]) -> AppR
         match existing {
             Some(id) => {
                 conn.execute(
-                    "UPDATE student SET name = ?2, note = ?3 WHERE id = ?1",
-                    params![id, r.name, r.note],
+                    "UPDATE student SET name = ?2, note = ?3,
+                            phone = COALESCE(?4, phone), phone2 = COALESCE(?5, phone2)
+                      WHERE id = ?1",
+                    params![id, r.name, r.note, r.phone, r.phone2],
                 )?;
                 updated += 1;
             }
             None => {
                 conn.execute(
-                    "INSERT INTO student (year_id, grade, class_no, student_no, name, note)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![year_id, r.grade, r.class_no, r.student_no, r.name, r.note],
+                    "INSERT INTO student (year_id, grade, class_no, student_no, name, note, phone, phone2)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(?7, ''), COALESCE(?8, ''))",
+                    params![year_id, r.grade, r.class_no, r.student_no, r.name, r.note, r.phone, r.phone2],
                 )?;
                 added += 1;
             }
@@ -300,6 +333,15 @@ pub fn find_by_key(
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?)
+}
+
+/// 저장된 (주, 보조) 연락처. 업로드 미리보기가 남을 번호가 있는지 볼 때 쓴다.
+pub fn contact_of(conn: &Connection, id: i64) -> AppResult<(String, String)> {
+    Ok(conn.query_row(
+        "SELECT phone, phone2 FROM student WHERE id = ?1",
+        params![id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
 }
 
 pub fn count(conn: &Connection, year_id: i64) -> AppResult<i64> {

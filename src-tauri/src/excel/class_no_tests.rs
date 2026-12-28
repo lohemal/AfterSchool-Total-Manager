@@ -218,7 +218,7 @@ fn 내려받은_파일에_한글_반이_그대로_있다() {
     let (db, year, _) = 한글반_학교();
     let dir = tmp_dir("export");
     let made = db
-        .read(|c| excel::export_students(c, year, &StudentFilter::default(), &[], &dir))
+        .read(|c| excel::export_students(c, year, &StudentFilter::default(), false, &[], &dir))
         .unwrap();
     let path = PathBuf::from(&made.path);
     assert_eq!(made.rows, 3);

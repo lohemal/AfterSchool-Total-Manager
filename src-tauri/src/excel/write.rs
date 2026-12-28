@@ -122,6 +122,47 @@ pub fn write_sheet_sized(
     Ok(path.to_path_buf())
 }
 
+/// 학생정보처럼 **앞자리 0 을 지켜야 하는 열**이 있는 한 장.
+///
+/// `text_cols` 는 열 전체를 글자 서식(`@`)으로 둔다 — 빈 칸에 01000000000 을 쳐도
+/// Excel 이 숫자로 바꾸지 않는다.
+pub fn write_sheet_text(
+    path: &Path,
+    sheet_name: &str,
+    headers: &[&str],
+    rows: &[Vec<String>],
+    sample: Option<&[&str]>,
+    text_cols: &[usize],
+) -> AppResult<PathBuf> {
+    let widths: Vec<f64> = (0..headers.len())
+        .map(|c| if text_cols.contains(&c) { 16.0 } else { DEFAULT_WIDTH })
+        .collect();
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    let s = styles();
+    fill_sheet(sheet, &s, sheet_name, headers, rows, &[], sample, &widths, false)?;
+
+    // 49 는 Excel 에 내장된 글자 서식(`@`)이다
+    let plain = Format::new().set_num_format_index(49);
+    let sample_text = s.sample.clone().set_num_format_index(49);
+    let body = s.text.clone().set_num_format_index(49);
+    for &c in text_cols {
+        sheet.set_column_format(c as u16, &plain)?;
+        let mut r = 1u32;
+        if let Some(v) = sample.and_then(|x| x.get(c)) {
+            sheet.write_string_with_format(r, c as u16, *v, &sample_text)?;
+            r += 1;
+        }
+        for row in rows {
+            let v = row.get(c).map(String::as_str).unwrap_or("");
+            sheet.write_string_with_format(r, c as u16, v, &body)?;
+            r += 1;
+        }
+    }
+    book.save(path)?;
+    Ok(path.to_path_buf())
+}
+
 /// 여러 장으로 된 파일의 한 장.
 ///
 /// 학생별 합계와 부서별 상세처럼 **같은 돈을 두 가지 굵기로** 보여 줄 때

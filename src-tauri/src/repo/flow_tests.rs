@@ -183,8 +183,8 @@ fn 학생_업로드는_기존_학생을_지우지_않고_갱신한다() {
     let year = db.write(|c| repo::year::create_year(c, 2026, "2026학년도")).unwrap();
 
     let rows = vec![
-        StudentRow { grade: 3, class_no: "1".into(), student_no: 1, name: "김하나".into(), note: String::new() },
-        StudentRow { grade: 3, class_no: "1".into(), student_no: 2, name: "이두리".into(), note: String::new() },
+        StudentRow { grade: 3, class_no: "1".into(), student_no: 1, name: "김하나".into(), note: String::new(), ..Default::default() },
+        StudentRow { grade: 3, class_no: "1".into(), student_no: 2, name: "이두리".into(), note: String::new(), ..Default::default() },
     ];
     let (added, updated) = db.write(|c| repo::student::upsert_bulk(c, year, &rows)).unwrap();
     assert_eq!((added, updated), (2, 0));
@@ -196,6 +196,7 @@ fn 학생_업로드는_기존_학생을_지우지_않고_갱신한다() {
         student_no: 2,
         name: "이두리(수정)".into(),
         note: String::new(),
+        ..Default::default()
     }];
     let (added, updated) = db.write(|c| repo::student::upsert_bulk(c, year, &rows)).unwrap();
     assert_eq!((added, updated), (0, 1));

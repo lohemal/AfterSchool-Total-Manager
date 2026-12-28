@@ -31,6 +31,7 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::domain::phone::{self, FromExcel};
 use crate::domain::{class_no, grade_matches, parse_grades};
 use crate::error::{AppError, AppResult};
 use crate::model::{CostItem, Fee};
@@ -66,6 +67,20 @@ pub struct ImportPreview {
     pub warnings: Vec<RowIssue>,
     /// 정상 줄 미리보기 (앞 20줄)
     pub preview: Vec<Vec<String>>,
+    /// 학생정보 업로드에서만 채운다 (v0.1.16)
+    pub contact: Option<ContactSummary>,
+}
+
+/// 업로드가 연락처를 어떻게 다루는지 — 학생 수.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactSummary {
+    /// 연락처가 반영되는 학생
+    pub apply: usize,
+    /// 읽지 못한 연락처가 있어 그 칸을 반영하지 않는 학생
+    pub review: usize,
+    /// 이름이 달라지는데 전 학생의 연락처가 남는 학생
+    pub renamed: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -131,8 +146,10 @@ impl Stage {
 
 // ─────────────────────────────────────────────── 열 정의
 
-const STUDENT_COLS: &[&str] = &["학년", "반", "번호", "이름", "비고"];
-const STUDENT_SAMPLE: &[&str] = &["3", "1", "5", "홍길동", ""];
+const STUDENT_COLS: &[&str] = &["학년", "반", "번호", "이름", "비고", "주 연락처", "보조 연락처"];
+const STUDENT_SAMPLE: &[&str] = &["3", "1", "5", "홍길동", "", "010-0000-0000", ""];
+/// 양식에서 글자 서식으로 두는 열 — 연락처 두 칸
+const STUDENT_TEXT_COLS: &[usize] = &[5, 6];
 
 const ELIG_COLS: &[&str] = &["학년", "반", "번호", "이름", "적용 시작일", "적용 종료일", "비고"];
 const ELIG_SAMPLE: &[&str] = &["3", "1", "5", "홍길동", "", "", "비우면 학년도 내내 적용"];
@@ -179,7 +196,11 @@ pub fn template(kind: &str, items: &[CostItem], dir: &Path) -> AppResult<ExportR
     let path = write::export_path(dir, &format!("{name}_업로드양식"), &[])?;
     let head: Vec<&str> = headers.iter().map(|s| s.as_str()).collect();
     let samp: Vec<&str> = sample.iter().map(|s| s.as_str()).collect();
-    write::write_sheet(&path, name, &head, &[], &[], Some(&samp))?;
+    if kind == "students" {
+        write::write_sheet_text(&path, name, &head, &[], Some(&samp), STUDENT_TEXT_COLS)?;
+    } else {
+        write::write_sheet(&path, name, &head, &[], &[], Some(&samp))?;
+    }
     Ok(done(path, 0))
 }
 
@@ -234,13 +255,34 @@ impl Collector {
     }
 }
 
+/// 파일만 보고 검사한다. 저장된 학생과 견주는 일은 [`preview_students_in`] 이 한다.
+#[cfg(test)]
 pub fn preview_students(path: &Path) -> AppResult<(ImportPreview, Staged)> {
+    student_sheet(path, None)
+}
+
+pub fn preview_students_in(
+    conn: &Connection,
+    year_id: i64,
+    path: &Path,
+) -> AppResult<(ImportPreview, Staged)> {
+    student_sheet(path, Some((conn, year_id)))
+}
+
+fn student_sheet(
+    path: &Path,
+    saved: Option<(&Connection, i64)>,
+) -> AppResult<(ImportPreview, Staged)> {
     let sheet = read::read_first_sheet(path)?;
     let c_grade = sheet.require("학년")?;
     let c_class = sheet.require("반")?;
     let c_no = sheet.require("번호")?;
     let c_name = sheet.require("이름")?;
     let c_note = sheet.col("비고");
+    // 연락처는 선택 열이다 — 없는 옛 양식도 그대로 올라간다.
+    let c_phone = sheet.col("주 연락처").or_else(|| sheet.col("연락처"));
+    let c_phone2 = sheet.col("보조 연락처");
+    let mut contact = ContactSummary::default();
 
     let mut col = Collector::new();
     // 반은 문자다. '1'과 '가'가 모두 같은 자리에 들어온다.
@@ -279,6 +321,44 @@ pub fn preview_students(path: &Path) -> AppResult<(ImportPreview, Staged)> {
             continue;
         }
 
+        // 연락처를 못 읽었다고 학생 줄을 버리지 않는다. 그 칸만 두고 알려 준다.
+        let mut notes: Vec<String> = Vec::new();
+        let mut read_phone = |label: &str, c: Option<usize>| match phone::from_excel(sheet.cell(cells, c)) {
+            FromExcel::Keep => None,
+            FromExcel::Set(v) => Some(v),
+            FromExcel::Review(why) => {
+                notes.push(format!("{label}를 반영하지 않습니다 — {why}."));
+                None
+            }
+        };
+        let phone = read_phone("주 연락처", c_phone);
+        let phone2 = read_phone("보조 연락처", c_phone2);
+        if phone.is_some() || phone2.is_some() {
+            contact.apply += 1;
+        }
+        if !notes.is_empty() {
+            contact.review += 1;
+        }
+
+        // 자리의 주인이 바뀌었는데 연락처를 새로 주지 않으면 전 학생 번호가 남는다.
+        if let Some((conn, year_id)) = saved {
+            if let Some((id, old)) =
+                repo::student::find_by_key(conn, year_id, grade, &class_no, student_no)?
+            {
+                let (p, p2) = repo::student::contact_of(conn, id)?;
+                let stays = (phone.is_none() && !p.is_empty()) || (phone2.is_none() && !p2.is_empty());
+                if old != name && stays {
+                    contact.renamed += 1;
+                    notes.push(format!(
+                        "이름이 달라집니다 (지금: {old}). 저장된 연락처가 그대로 남으니 확인해 주세요."
+                    ));
+                }
+            }
+        }
+        if !notes.is_empty() {
+            col.warn(*line, cells, notes.join(" "));
+        }
+
         col.keep(cells.clone());
         rows.push(StudentRow {
             grade,
@@ -286,10 +366,15 @@ pub fn preview_students(path: &Path) -> AppResult<(ImportPreview, Staged)> {
             student_no,
             name,
             note: sheet.cell(cells, c_note).to_string(),
+            phone,
+            phone2,
         });
     }
 
-    Ok(finish(path, "students", &sheet.headers, col, rows.len(), Staged::Students(rows)))
+    let (mut preview, staged) =
+        finish(path, "students", &sheet.headers, col, rows.len(), Staged::Students(rows));
+    preview.contact = Some(contact);
+    Ok((preview, staged))
 }
 
 pub fn preview_eligibility(
@@ -629,6 +714,7 @@ fn finish(
             errors: col.errors,
             warnings: col.warnings,
             preview: col.preview,
+            contact: None,
         },
         staged,
     )
@@ -690,10 +776,12 @@ pub fn commit_with_notice(
 
 // ─────────────────────────────────────────────── 내려받기
 
+/// `with_contact` 는 사람이 화면에서 고른 때만 참이다 — 기본 파일에는 연락처가 없다.
 pub fn export_students(
     conn: &Connection,
     year_id: i64,
     filter: &crate::model::StudentFilter,
+    with_contact: bool,
     scope: &[&str],
     dir: &Path,
 ) -> AppResult<ExportResult> {
@@ -701,20 +789,31 @@ pub fn export_students(
     let rows: Vec<Vec<String>> = list
         .iter()
         .map(|s| {
-            vec![
+            let mut row = vec![
                 s.grade.to_string(),
                 s.class_no.to_string(),
                 s.student_no.to_string(),
                 s.name.clone(),
                 program_label(&s.programs),
                 s.note.clone(),
-            ]
+            ];
+            if with_contact {
+                row.extend([s.phone.clone(), s.phone2.clone()]);
+            }
+            row
         })
         .collect();
-    let headers = ["학년", "반", "번호", "이름", "지원유형", "비고"];
-    let path = write::export_path(dir, "학생정보", scope)?;
+    let mut headers = vec!["학년", "반", "번호", "이름", "지원유형", "비고"];
+    let mut text_cols: &[usize] = &[];
+    let mut base = "학생정보";
+    if with_contact {
+        headers.extend(["주 연락처", "보조 연락처"]);
+        text_cols = &[6, 7];
+        base = "학생정보_연락처포함"; // 개인정보가 든 파일임을 이름에서 알 수 있게
+    }
+    let path = write::export_path(dir, base, scope)?;
     let n = rows.len();
-    write::write_sheet(&path, "학생정보", &headers, &rows, &[], None)?;
+    write::write_sheet_text(&path, "학생정보", &headers, &rows, None, text_cols)?;
     Ok(done(path, n))
 }
 
@@ -897,6 +996,10 @@ pub fn target_grade_text(target_grades: &str) -> String {
 
 #[cfg(test)]
 mod roundtrip_tests;
+
+#[cfg(test)]
+#[path = "contact_tests.rs"]
+mod contact_tests;
 
 #[cfg(test)]
 #[path = "class_no_tests.rs"]

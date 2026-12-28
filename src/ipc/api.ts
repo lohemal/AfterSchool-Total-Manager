@@ -103,6 +103,7 @@ import type {
   StudentDetail,
   StudentFeeEdit,
   StudentFilter,
+  ContactInput,
   StudentInput,
   Workspace,
   WorkspaceInput,
@@ -158,9 +159,10 @@ export const api = {
   // 학생정보
   studentList: (yearId: number, filter: StudentFilter) =>
     invoke<Student[]>('student_list', { yearId, filter }),
-  studentCreate: (yearId: number, input: StudentInput) =>
-    invoke<number>('student_create', { yearId, input }),
-  studentUpdate: (id: number, input: StudentInput) => invoke<void>('student_update', { id, input }),
+  studentCreate: (yearId: number, input: StudentInput, contact: ContactInput) =>
+    invoke<number>('student_create', { yearId, input, contact }),
+  studentUpdate: (id: number, input: StudentInput, contact: ContactInput) =>
+    invoke<void>('student_update', { id, input, contact }),
   studentDelete: (ids: number[]) => invoke<number>('student_delete', { ids }),
   studentDeleteAll: (yearId: number) =>
     invoke<BulkDeleteResult>('student_delete_all', { yearId }),
@@ -511,6 +513,8 @@ export const api = {
     program?: ProgramCode | null
     filter?: StudentFilter | null
     enrollmentFilter?: EnrollmentFilter | null
+    /** 학생정보에서만 쓴다. 기본은 미포함 */
+    withContact?: boolean
   }) =>
     invoke<ExportResult>('excel_export', {
       kind: args.kind,
@@ -519,6 +523,7 @@ export const api = {
       program: args.program ?? null,
       filter: args.filter ?? null,
       enrollmentFilter: args.enrollmentFilter ?? null,
+      withContact: args.withContact ?? false,
     }),
   excelExportIssues: (issues: RowIssue[], headers: string[]) =>
     invoke<ExportResult>('excel_export_issues', { issues, headers }),

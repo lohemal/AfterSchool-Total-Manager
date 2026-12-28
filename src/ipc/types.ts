@@ -62,6 +62,12 @@ export interface TransferCheck {
   blocked: boolean
 }
 
+/** 연락처 두 칸 (v0.1.16). 빈 글로 저장하면 지운다 */
+export interface ContactInput {
+  phone: string
+  phone2: string
+}
+
 export interface StudentInput {
   grade: number
   classNo: string
@@ -202,6 +208,8 @@ export interface ImportPreview {
   errors: RowIssue[]
   warnings: RowIssue[]
   preview: string[][]
+  /** 학생정보 업로드에서만 온다 — 반영 · 검토 · 이름이 달라지는 학생 수 */
+  contact: { apply: number; review: number; renamed: number } | null
 }
 
 export interface ImportResult {

@@ -1,22 +1,25 @@
-/** 글을 클립보드에 넣는다. 실패하면 던진다 — 화면이 '복사 못 함'을 알려야 한다. */
+/** 글을 클립보드에 넣는다. 끝내 넣지 못하면 throw — 부른 쪽이 사람에게 알린다. */
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
     return
   } catch {
-    // 권한이나 초점 때문에 막힌 경우 — 아래의 옛 방법으로 한 번 더 해 본다
+    // 권한이 막힌 웹뷰에서는 아래 옛 방식으로 한 번 더 해 본다
   }
-  const area = document.createElement('textarea')
-  area.value = text
-  area.style.position = 'fixed'
-  area.style.opacity = '0'
-  document.body.appendChild(area)
-  area.select()
+  const box = document.createElement('textarea')
+  box.value = text
+  box.setAttribute('readonly', '')
+  box.style.position = 'fixed'
+  box.style.opacity = '0'
+  const before = document.activeElement as HTMLElement | null
+  document.body.appendChild(box)
   let ok = false
   try {
+    box.select()
     ok = document.execCommand('copy')
   } finally {
-    area.remove()
+    box.remove()
+    before?.focus?.()
   }
   if (!ok) throw new Error('클립보드에 복사하지 못했습니다.')
 }

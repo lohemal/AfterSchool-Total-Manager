@@ -54,6 +54,8 @@ export function ExcelTools({
   const noticeOn = useFeature('enrollNotice').on
   const [askNotice, setAskNotice] = useState(false)
   const [notify, setNotify] = useState(false)
+  // 개인정보라 기억하지 않는다 — 화면을 열 때마다 미포함에서 시작한다
+  const [withContact, setWithContact] = useState(false)
 
   async function template() {
     await saveExport(() => api.excelTemplate(kind), toast)
@@ -110,7 +112,15 @@ export function ExcelTools({
 
   async function download() {
     await saveExport(
-      () => api.excelExport({ kind, yearId, workspaceId, program, filter, enrollmentFilter }),
+      () => api.excelExport({
+          kind,
+          yearId,
+          workspaceId,
+          program,
+          filter,
+          enrollmentFilter,
+          withContact: kind === 'students' && withContact,
+        }),
       toast,
       (r) => `${r.rows}건`,
     )
@@ -132,6 +142,20 @@ export function ExcelTools({
       <Button onClick={download} disabled={disabled}>
         Excel 내려받기
       </Button>
+      {kind === 'students' && (
+        <label
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+          title="체크하면 내려받는 파일에 주 연락처 · 보조 연락처가 들어갑니다"
+        >
+          <input
+            type="checkbox"
+            checked={withContact}
+            disabled={disabled}
+            onChange={(e) => setWithContact(e.target.checked)}
+          />
+          연락처 포함
+        </label>
+      )}
 
       {preview && (
         <Modal
@@ -190,6 +214,22 @@ export function ExcelTools({
                 새로 추가되는 학생이 [수강 변동 안내]에 '미안내'로 올라갑니다. 처음 명단을 나눠
                 올리는 것인지 운영 중 추가인지 프로그램이 구별할 수 없어 기본은 꺼 두었습니다.
               </div>
+            </div>
+          )}
+
+          {preview.contact && (
+            <div className="hint" style={{ marginBottom: 14, lineHeight: 1.7 }}>
+              연락처 반영 <b>{preview.contact.apply}명</b> · 검토 필요{' '}
+              <b>{preview.contact.review}명</b>
+              {preview.contact.review > 0 && ' (읽지 못한 연락처만 빼고 저장합니다)'}
+              <br />
+              연락처 열이 없거나 빈 칸이면 저장된 연락처를 그대로 둡니다.
+              {preview.contact.renamed > 0 && (
+                <div style={{ color: 'var(--amber-600)' }}>
+                  이름이 달라지는 학생 <b>{preview.contact.renamed}명</b> — 전에 저장한 연락처가
+                  남으므로 확인이 필요합니다.
+                </div>
+              )}
             </div>
           )}
 
