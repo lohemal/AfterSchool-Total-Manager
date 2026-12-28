@@ -51,7 +51,7 @@ pub fn excel_preview(
     }
 
     let (mut preview, staged) = match kind.as_str() {
-        "students" => excel::preview_students(&file)?,
+        "students" => db.read(|c| excel::preview_students_in(c, year_id, &file))?,
         "eligibility" => {
             let program = program
                 .ok_or_else(|| AppError::invalid("지원제도가 지정되지 않았습니다."))?;
@@ -97,6 +97,8 @@ pub fn excel_export(
     program: Option<String>,
     filter: Option<StudentFilter>,
     enrollment_filter: Option<EnrollmentFilter>,
+    // 학생정보에서만 쓴다. 없으면 연락처를 넣지 않는다
+    with_contact: Option<bool>,
 ) -> AppResult<ExportResult> {
     let labels = scope_labels(&db, year_id, workspace_id)?;
     let scope: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
@@ -105,7 +107,7 @@ pub fn excel_export(
     match kind.as_str() {
         "students" => {
             let f = filter.unwrap_or_default();
-            db.read(|c| excel::export_students(c, year_id, &f, &scope, &dir))
+            db.read(|c| excel::export_students(c, year_id, &f, with_contact.unwrap_or(false), &scope, &dir))
         }
         "eligibility" => {
             let program =

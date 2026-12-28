@@ -15,7 +15,7 @@ import { TransferModal } from '@/components/TransferModal'
 import { useToast } from '@/components/Toast'
 import { Button, Card, Field, Input, Notice, NumInput, Search, Select } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
-import type { Student, StudentFilter, StudentInput } from '@/ipc/types'
+import type { ContactInput, Student, StudentFilter, StudentInput } from '@/ipc/types'
 import { compareClassNo, supportLabel } from '@/lib/format'
 import type { SortSpec } from '@/lib/sortSpec'
 import { ENROLMENT_ORDER, ENROLMENT_TEXT, ENROLMENT_TONE } from '@/lib/transfer'
@@ -124,6 +124,14 @@ export function StudentsPage() {
           )}
         </span>
       ),
+    },
+    // 보조 연락처는 학생 상세정보에서 본다 — 표가 넓어지지 않게
+    {
+      key: 'phone',
+      head: '주 연락처',
+      width: 128,
+      sort: cmp.text((s) => s.phone),
+      render: (s) => s.phone || <span className="muted">—</span>,
     },
     { key: 'note', head: '비고', align: 'left', render: (s) => s.note || <span className="muted">—</span> },
   ]
@@ -386,11 +394,15 @@ function StudentModal({
     name: value?.name ?? '',
     note: value?.note ?? '',
   })
+  const [contact, setContact] = useState<ContactInput>({
+    phone: value?.phone ?? '',
+    phone2: value?.phone2 ?? '',
+  })
 
   const save = useMutation({
     mutationFn: async () => {
-      if (value) await api.studentUpdate(value.id, form)
-      else await api.studentCreate(app.yearId, form)
+      if (value) await api.studentUpdate(value.id, form, contact)
+      else await api.studentCreate(app.yearId, form, contact)
     },
     onSuccess: () => {
       toast.ok('저장되었습니다.')
@@ -453,7 +465,27 @@ function StudentModal({
           />
         </Field>
       </div>
+      <div style={{ height: 12 }} />
+      <div className="grid2">
+        <Field label="주 연락처 (선택)">
+          <Input
+            value={contact.phone}
+            placeholder="010-0000-0000"
+            maxLength={30}
+            onChange={(e) => setContact({ ...contact, phone: e.target.value })}
+          />
+        </Field>
+        <Field label="보조 연락처 (선택)">
+          <Input
+            value={contact.phone2}
+            maxLength={30}
+            onChange={(e) => setContact({ ...contact, phone2: e.target.value })}
+          />
+        </Field>
+      </div>
       <div className="hint" style={{ marginTop: 12 }}>
+        연락처를 비우고 저장하면 지워집니다.
+        <br />
         지원유형은 여기서 정하지 않습니다. [지원대상자] 화면의 명단에서 정해집니다.
       </div>
     </Modal>

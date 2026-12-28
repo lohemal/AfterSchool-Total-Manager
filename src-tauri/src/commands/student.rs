@@ -5,7 +5,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::AppResult;
 use crate::model::{Student, StudentFilter, StudentInput};
-use crate::repo::student;
+use crate::repo::student::{self, ContactInput};
 
 #[tauri::command]
 pub fn student_list(
@@ -17,13 +17,36 @@ pub fn student_list(
 }
 
 #[tauri::command]
-pub fn student_create(db: State<'_, Db>, year_id: i64, input: StudentInput) -> AppResult<i64> {
-    db.write(|c| student::create(c, year_id, &input))
+pub fn student_create(
+    db: State<'_, Db>,
+    year_id: i64,
+    input: StudentInput,
+    contact: Option<ContactInput>,
+) -> AppResult<i64> {
+    db.write(|c| {
+        let id = student::create(c, year_id, &input)?;
+        if let Some(k) = &contact {
+            student::contact_set(c, id, &k.phone, &k.phone2)?;
+        }
+        Ok(id)
+    })
 }
 
+/// `contact` 가 없으면 저장된 연락처를 그대로 둔다.
 #[tauri::command]
-pub fn student_update(db: State<'_, Db>, id: i64, input: StudentInput) -> AppResult<()> {
-    db.write(|c| student::update(c, id, &input))
+pub fn student_update(
+    db: State<'_, Db>,
+    id: i64,
+    input: StudentInput,
+    contact: Option<ContactInput>,
+) -> AppResult<()> {
+    db.write(|c| {
+        student::update(c, id, &input)?;
+        if let Some(k) = &contact {
+            student::contact_set(c, id, &k.phone, &k.phone2)?;
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command]

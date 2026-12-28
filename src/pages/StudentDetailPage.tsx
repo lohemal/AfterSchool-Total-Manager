@@ -15,11 +15,43 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { Button, Card, Empty, Field, Input, Notice, NumInput, Select } from '@/components/ui'
+import { useToast } from '@/components/Toast'
 import { api } from '@/ipc/api'
 import type { Student } from '@/ipc/types'
+import { copyText } from '@/lib/clipboard'
 import { compareClassNo, supportLabel, won } from '@/lib/format'
 import { hasCondition, PAGE, pageInfo, search, tooBroad } from '@/lib/studentSearch'
 import { useApp } from '@/lib/useApp'
+
+/** 연락처 한 칸 + [복사]. 등록하지 않았으면 — 만 보인다. */
+function Contact({ label, value }: { label: string; value: string }) {
+  const toast = useToast()
+  async function copy() {
+    try {
+      await copyText(value)
+      toast.ok(`${label}를 복사했습니다.`)
+    } catch {
+      toast.bad(`${label}를 복사하지 못했습니다. 번호를 직접 선택해 복사해 주세요.`)
+    }
+  }
+  return (
+    <div className="stat__item">
+      <div className="stat__label">{label}</div>
+      <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+        {value ? (
+          <>
+            <span>{value}</span>
+            <Button small onClick={copy}>
+              복사
+            </Button>
+          </>
+        ) : (
+          <span className="muted">—</span>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function StudentDetailPage() {
   const app = useApp()
@@ -233,6 +265,8 @@ export function StudentDetailPage() {
                   </span>
                 </div>
               </div>
+              <Contact label="주 연락처" value={d.student.phone} />
+              <Contact label="보조 연락처" value={d.student.phone2} />
               <div className="stat__item">
                 <div className="stat__label">비고</div>
                 <div style={{ marginTop: 6 }}>
