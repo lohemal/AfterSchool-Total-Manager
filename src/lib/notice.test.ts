@@ -25,7 +25,7 @@ const text = (g: NoticeGroup, opts: PhoneOpts = DEFAULT_PHONES) =>
 describe('개별 문구', () => {
   it('추가에는 주 연락처가, 취소에는 연락처가 없이 나온다', () => {
     expect(text(one({}))).toBe(
-      '선생님~ 3학년 2반 12번 김가명 학생 A반 추가 신청했습니다.\n연락처: 010-0000-0001',
+      '선생님~ 3학년 2반 김가명(12번) 학생 A반 추가 신청했습니다.\n연락처: 010-0000-0001',
     )
     expect(text(one({ kind: 'CANCEL' }))).toBe('선생님~ 3학년 2반 김가명 학생 취소했습니다.')
   })
@@ -154,8 +154,18 @@ it('취소 묶음에 동명이인이 있으면 번호로 가르고 연락처도 
   const r = setPhone(text(g), g, 'CANCEL', 'main', true)
   expect(r.missed).toEqual([])
   expect(r.text).toContain('2반 12번 김가명 학생\n  연락처: 010-0000-0012\n')
-  expect(r.text).toContain('2반 13번 김가명 학생\n  연락처: 010-0000-0013\n')
+  expect(r.text).toContain('2반 김가명(13번) 학생\n  연락처: 010-0000-0013\n')
   expect(setPhone(r.text, g, 'CANCEL', 'main', false).text).toBe(text(g))
+
+  // 12번이 취소했다가 다시 들어와도 추가용 번호는 추가 줄에 붙는다
+  const mixed = groupNotices([
+    d({ id: 1, kind: 'CANCEL', studentNo: 12, phone: '010-0000-0012' }),
+    d({ id: 2, kind: 'CANCEL', studentNo: 13, phone: '010-0000-0013' }),
+    d({ id: 3, kind: 'ADD', studentNo: 12, phone: '010-0000-0012' }),
+  ])[0]
+  const [cancel, add] = text(mixed).split('[추가]')
+  expect(cancel).not.toContain('010-')
+  expect(add).toContain('2반 12번 김가명 학생\n  연락처: 010-0000-0012')
 })
 
 it('목록을 상태·기간·이름으로 거른다', () => {

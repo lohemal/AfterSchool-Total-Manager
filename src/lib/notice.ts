@@ -222,10 +222,15 @@ const hasTwin = (d: NoticeDetail, all: NoticeDetail[]) =>
       o.name.trim() === d.name.trim(),
   )
 
-/** 취소 줄에는 번호를 적지 않지만, 동명이인이 함께 있으면 적어야 누구인지 가려진다. */
+/**
+ * 취소 줄에는 번호를 적지 않지만, 동명이인이 함께 있으면 적어야 누구인지 가려진다.
+ * 이름 뒤에 적는 것은 같은 학생의 추가 줄과 글이 같아지지 않게 하려는 것이다 —
+ * 연락처를 붙일 줄을 글로 찾기 때문이다.
+ */
 function studentText(d: NoticeDetail, all: NoticeDetail[]): string {
-  const no = d.kind === 'ADD' || hasTwin(d, all) ? ` ${d.studentNo}번` : ''
-  return `${d.grade}학년 ${classText(d.classNo)}${no} ${d.name}`
+  const at = `${d.grade}학년 ${classText(d.classNo)}`
+  if (d.kind === 'ADD') return `${at} ${d.studentNo}번 ${d.name}`
+  return `${at} ${d.name}${hasTwin(d, all) ? `(${d.studentNo}번)` : ''}`
 }
 
 function batchLine(d: NoticeDetail, all: NoticeDetail[]): string {

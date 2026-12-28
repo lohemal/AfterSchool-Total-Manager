@@ -20,7 +20,7 @@ import type {
   StudentFilter,
 } from '@/ipc/types'
 
-import { useFeature } from '@/lib/feature'
+import { FEATURES, isOn } from '@/lib/feature'
 import { saveExport } from '@/lib/saveFile'
 
 import { Modal } from './Modal'
@@ -51,7 +51,6 @@ export function ExcelTools({
   const [busy, setBusy] = useState(false)
   // 운영 중 명단 변경일 때만 안내 대상으로 올릴지 묻는다 (v0.1.16)
   const navigate = useNavigate()
-  const notice = useFeature('enrollNotice')
   /** 숨겨 둔 동안의 업로드 — 묻지 않고 '숨긴 동안 생긴 변동'으로 적는다 */
   const [quiet, setQuiet] = useState(false)
   const [askNotice, setAskNotice] = useState(false)
@@ -80,9 +79,9 @@ export function ExcelTools({
         kind === 'enrollments' && workspaceId
           ? (await api.enrollmentPage(workspaceId, {}, [], 1, 1)).total > 0
           : false
-      const hidden = notice.ready && !notice.on
+      const hidden = running && !isOn(await api.getSetting(FEATURES.enrollNotice))
       setAskNotice(running && !hidden)
-      setQuiet(running && hidden)
+      setQuiet(hidden)
       setClearOld(null)
       setNotify(false)
       setPreview(p)
