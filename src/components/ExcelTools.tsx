@@ -8,6 +8,7 @@
 
 import { open } from '@tauri-apps/plugin-dialog'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { api, errorMessage } from '@/ipc/api'
 import type {
@@ -19,6 +20,7 @@ import type {
   StudentFilter,
 } from '@/ipc/types'
 
+import { useFeature } from '@/lib/feature'
 import { saveExport } from '@/lib/saveFile'
 
 import { Modal } from './Modal'
@@ -47,6 +49,11 @@ export function ExcelTools({
   const toast = useToast()
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [busy, setBusy] = useState(false)
+  // 운영 중 명단 변경일 때만 안내 대상으로 올릴지 묻는다 (v0.1.16)
+  const navigate = useNavigate()
+  const noticeOn = useFeature('enrollNotice').on
+  const [askNotice, setAskNotice] = useState(false)
+  const [notify, setNotify] = useState(false)
 
   async function template() {
     await saveExport(() => api.excelTemplate(kind), toast)
@@ -61,6 +68,13 @@ export function ExcelTools({
       if (typeof path !== 'string') return
       setBusy(true)
       const p = await api.excelPreview({ kind, path, yearId, workspaceId, program })
+      // 수강 자료가 하나도 없으면 최초 명단이므로 묻지 않는다
+      const running =
+        kind === 'enrollments' && noticeOn && workspaceId
+          ? (await api.enrollmentPage(workspaceId, { status: 'ACTIVE' }, [], 1, 1)).total > 0
+          : false
+      setAskNotice(running)
+      setNotify(false)
       setPreview(p)
     } catch (e) {
       toast.bad(errorMessage(e))
@@ -73,9 +87,19 @@ export function ExcelTools({
     if (!preview) return
     try {
       setBusy(true)
-      const r = await api.excelCommit(preview.token, yearId, workspaceId)
+      const r = await api.excelCommit(
+        preview.token,
+        yearId,
+        workspaceId,
+        askNotice && notify,
+      )
       setPreview(null)
-      toast.ok(`새로 ${r.added}건, 갱신 ${r.updated}건을 저장했습니다.`)
+      toast.ok(
+        `새로 ${r.added}건, 갱신 ${r.updated}건을 저장했습니다.`,
+        askNotice && notify && r.added > 0
+          ? { label: '수강 변동 안내 보기', run: () => navigate('/notices'), keepMs: 10_000 }
+          : undefined,
+      )
       onDone()
     } catch (e) {
       toast.bad(errorMessage(e))
@@ -151,6 +175,23 @@ export function ExcelTools({
               </div>
             </div>
           </div>
+
+          {askNotice && (
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={notify}
+                  onChange={(e) => setNotify(e.target.checked)}
+                />
+                <b>운영 중 변동으로 안내 대상에 등록</b>
+              </label>
+              <div className="hint" style={{ marginTop: 4 }}>
+                새로 추가되는 학생이 [수강 변동 안내]에 '미안내'로 올라갑니다. 처음 명단을 나눠
+                올리는 것인지 운영 중 추가인지 프로그램이 구별할 수 없어 기본은 꺼 두었습니다.
+              </div>
+            </div>
+          )}
 
           {preview.errors.length > 0 && (
             <IssueTable

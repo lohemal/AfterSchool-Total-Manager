@@ -70,6 +70,9 @@ import type {
   ImportPreview,
   ImportResult,
   Issue,
+  NoticeDetail,
+  NoticeStatus,
+  NoticeView,
   Period,
   PolicyView,
   PriorityRow,
@@ -245,7 +248,15 @@ export const api = {
     workspaceId: number,
     input: EnrollmentInput,
     adjustment?: AdjustmentInput | null,
-  ) => invoke<number>('enrollment_create', { workspaceId, input, adjustment: adjustment ?? null }),
+    /** 거짓이면 수강 변동 안내 대상으로 적지 않는다 */
+    notice = true,
+  ) =>
+    invoke<number>('enrollment_create', {
+      workspaceId,
+      input,
+      adjustment: adjustment ?? null,
+      notice,
+    }),
   enrollmentUpdateFees: (id: number, fees: Fee[], reason: string) =>
     invoke<void>('enrollment_update_fees', { id, fees, reason }),
   /**
@@ -262,6 +273,16 @@ export const api = {
   /** `resetFees`가 true면 부서 기준금액으로 되돌린다. 기본은 그대로 둔다. */
   enrollmentRestore: (id: number, resetFees: boolean, reason: string) =>
     invoke<void>('enrollment_restore', { id, resetFees, reason }),
+
+  // 수강 변동 안내 (v0.1.16)
+  noticeList: (workspaceId: number) => invoke<NoticeView>('notice_list', { workspaceId }),
+  /** 문자 작성용. 연락처가 들어 있으므로 화면에 보관하지 않는다 */
+  noticeCompose: (ids: number[]) => invoke<NoticeDetail[]>('notice_compose', { ids }),
+  /** 방금 추가·취소한 수강의 가장 나중 기록 */
+  noticeLatest: (enrollmentId: number) =>
+    invoke<number | null>('notice_latest', { enrollmentId }),
+  noticeSetStatus: (ids: number[], status: Exclude<NoticeStatus, 'HELD'>) =>
+    invoke<number>('notice_set_status', { ids, status }),
   enrollmentSaveStudentFees: (edits: StudentFeeEdit[], reason: string) =>
     invoke<number>('enrollment_save_student_fees', { edits, reason }),
   enrollmentFeeDiff: (workspaceId: number, departmentId: number | null) =>
@@ -475,8 +496,14 @@ export const api = {
   enrollmentFilterOptions: (workspaceId: number) =>
     invoke<EnrollmentFilterOptions>('enrollment_filter_options', { workspaceId }),
 
-  excelCommit: (token: string, yearId: number, workspaceId?: number | null) =>
-    invoke<ImportResult>('excel_commit', { token, yearId, workspaceId: workspaceId ?? null }),
+  /** `notice`: 새로 생긴 수강을 안내 대상으로도 적는다 (수강 명단만) */
+  excelCommit: (token: string, yearId: number, workspaceId?: number | null, notice = false) =>
+    invoke<ImportResult>('excel_commit', {
+      token,
+      yearId,
+      workspaceId: workspaceId ?? null,
+      notice,
+    }),
   excelExport: (args: {
     kind: ImportKind
     yearId: number

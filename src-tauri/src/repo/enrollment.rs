@@ -792,6 +792,7 @@ pub fn cancel(
         &status_fees_text(items, "취소", &after.fees, after.total),
         reason,
     )?;
+    crate::repo::notice::record(conn, id, crate::repo::notice::CANCEL)?;
     Ok(())
 }
 
@@ -862,6 +863,7 @@ pub fn restore(
         &status_fees_text(items, "수강중", &after.fees, after.total),
         reason.trim(),
     )?;
+    crate::repo::notice::record(conn, id, crate::repo::notice::ADD)?;
     Ok(())
 }
 

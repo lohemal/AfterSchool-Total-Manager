@@ -19,6 +19,7 @@ import { AdjustmentToggle, adjustmentOf, todayISO } from './AdjustmentToggle'
 import { DeltaChoice, deltaChoiceReady, type DeltaChoiceValue } from './DeltaChoice'
 
 import { Modal } from './Modal'
+import type { NoticeAction } from './NoticeCompose'
 import { StudentPicker } from './StudentPicker'
 import { useToast } from './Toast'
 import { Button, Field, Input, MoneyInput, Notice, Select } from './ui'
@@ -28,12 +29,15 @@ export function EnrollmentModal({
   departments,
   onClose,
   onSaved,
+  noticeAction,
 }: {
   /** null이면 새로 추가 */
   value: Enrollment | null
   departments: Department[]
   onClose: () => void
   onSaved: () => void
+  /** [안내 문자 작성] 단추. 기능을 숨겼으면 없다 */
+  noticeAction?: NoticeAction
 }) {
   const app = useApp()
   const toast = useToast()
@@ -57,6 +61,8 @@ export function EnrollmentModal({
   const [addCharge, setAddCharge] = useState(false)
   const [occurredOn, setOccurredOn] = useState(todayISO())
   const [adjNote, setAdjNote] = useState('')
+  // 수강 변동 안내 대상 (v0.1.16). 최초 명단을 손으로 넣을 때만 끈다
+  const [notify, setNotify] = useState(true)
 
   // 부서를 고르면 그 부서의 기준 수강료를 불러와 보여 준다.
   const base = useQuery({
@@ -110,17 +116,18 @@ export function EnrollmentModal({
           // '금액만 수정' 은 v0.1.8 까지와 똑같은 길이다.
           await api.enrollmentUpdateFees(value.id, fees, reason)
         }
-        return
+        return null
       }
       if (!studentId) throw { code: 'INVALID', message: '학생을 골라 주세요.' }
       if (!departmentId) throw { code: 'INVALID', message: '부서를 골라 주세요.' }
-      await api.enrollmentCreate(
+      return api.enrollmentCreate(
         app.workspaceId!,
         { studentId, departmentId, fees, reason: reason || undefined },
         adjustmentOf(addCharge, occurredOn, adjNote),
+        notify,
       )
     },
-    onSuccess: () => {
+    onSuccess: (newId) => {
       toast.ok(
         value
           ? canRegister && delta.register
@@ -129,6 +136,7 @@ export function EnrollmentModal({
           : addCharge
             ? '수강을 등록하고 추가징수 대상으로 넣었습니다.'
             : '수강을 등록했습니다.',
+        newId !== null && notify ? noticeAction?.(newId) : undefined,
       )
       onSaved()
     },
@@ -304,6 +312,21 @@ export function EnrollmentModal({
           note={adjNote}
           setNote={setAdjNote}
         />
+      )}
+
+      {!value && noticeAction && (
+        <>
+          <label
+            style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, cursor: 'pointer' }}
+          >
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+            <b>수강 변동 안내 대상으로 등록</b>
+          </label>
+          <div className="hint" style={{ marginTop: 6 }}>
+            [수강 관리 › 수강 변동 안내]에 '추가'로 올라갑니다. 학기 초 명단을 처음 넣는
+            중이라면 체크를 푸세요.
+          </div>
+        </>
       )}
     </Modal>
   )

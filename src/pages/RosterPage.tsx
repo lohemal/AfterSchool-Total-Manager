@@ -20,6 +20,7 @@ import {
 } from '@/components/Pager'
 import { EnrollmentModal } from '@/components/EnrollmentModal'
 import { ExcelTools } from '@/components/ExcelTools'
+import { useNoticeCompose, type NoticeAction } from '@/components/NoticeCompose'
 import { Confirm, Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import { Button, Card, Empty, Field, Input, Notice, Search, Select } from '@/components/ui'
@@ -37,6 +38,7 @@ export function RosterPage() {
   const qc = useQueryClient()
   const items = app.boot.costItems
   const wsId = app.workspaceId
+  const notice = useNoticeCompose()
 
   const [departmentId, setDepartmentId] = useState('')
   const [grade, setGrade] = useState('')
@@ -455,6 +457,7 @@ export function RosterPage() {
         <EnrollmentModal
           value={editing === 'new' ? null : editing}
           departments={departments.data ?? []}
+          noticeAction={notice.action}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
@@ -466,6 +469,7 @@ export function RosterPage() {
       {cancelling && (
         <CancelModal
           target={cancelling}
+          noticeAction={notice.action}
           items={items}
           onClose={() => setCancelling(null)}
           onDone={() => {
@@ -479,6 +483,7 @@ export function RosterPage() {
       {restoring && (
         <RestoreModal
           target={restoring}
+          noticeAction={notice.action}
           onClose={() => setRestoring(null)}
           onDone={() => {
             setRestoring(null)
@@ -487,6 +492,8 @@ export function RosterPage() {
           }}
         />
       )}
+
+      {notice.modal}
 
       {deletingAll && (
         <Confirm
@@ -537,10 +544,12 @@ function RestoreModal({
   target,
   onClose,
   onDone,
+  noticeAction,
 }: {
   target: Enrollment
   onClose: () => void
   onDone: () => void
+  noticeAction?: NoticeAction
 }) {
   const toast = useToast()
   const [reason, setReason] = useState('')
@@ -549,7 +558,7 @@ function RestoreModal({
   const act = useMutation({
     mutationFn: () => api.enrollmentRestore(target.id, reset, reason.trim()),
     onSuccess: () => {
-      toast.ok('되돌렸습니다.')
+      toast.ok('되돌렸습니다.', noticeAction?.(target.id))
       onDone()
     },
     onError: (e) => toast.bad(errorMessage(e)),

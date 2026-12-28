@@ -8,6 +8,7 @@ pub mod dream;
 pub mod eligibility;
 pub mod enrollment;
 pub mod excel;
+pub mod notice;
 pub mod policy;
 pub mod settle;
 pub mod student;
