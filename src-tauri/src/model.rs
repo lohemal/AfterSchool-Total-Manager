@@ -54,6 +54,9 @@ pub struct Student {
     pub transfer_out_date: Option<String>,
     /// `재학` · `전출 예정` · `전출` — 오늘 기준으로 낸 값이라 저장하지 않는다.
     pub enrolment: String,
+    /// 주 연락처 · 보조 연락처 (v0.1.16). 없으면 빈 글
+    pub phone: String,
+    pub phone2: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -894,7 +897,7 @@ pub struct BatchResult {
     pub additional_total: i64,
 }
 
-/// 추가·취소 관리 한 탭의 결과 — 학생별 합계 + 부서별 상세.
+/// 추가징수·환불 관리 한 탭의 결과 — 학생별 합계 + 부서별 상세.
 ///
 /// 학생별 징수 내역과 같은 모양이다. 다만 원본이 `charge` 가 아니라 이
 /// 조정 기록이다.
@@ -915,7 +918,7 @@ pub struct AdjustmentReport {
     pub needs_check: i64,
 }
 
-/// 추가·취소 관리 화면이 한 번에 받는 것 — 두 탭 + 확인 필요 건수.
+/// 추가징수·환불 관리 화면이 한 번에 받는 것 — 두 탭 + 확인 필요 건수.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdjustmentView {
@@ -925,7 +928,7 @@ pub struct AdjustmentView {
     pub needs_check_all: i64,
 }
 
-/// 추가·취소 관리 목록 조건.
+/// 추가징수·환불 관리 목록 조건.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdjustmentFilter {

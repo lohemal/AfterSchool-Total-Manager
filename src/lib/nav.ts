@@ -5,11 +5,15 @@
  * 메뉴를 접었다고 자료판이나 정산이 바뀌지 않는다. 읽지 못하면 기본값으로 연다.
  */
 
+import type { FeatureKey } from './feature'
+
 export interface NavItem {
   to: string
   label: string
   /** 사람이 확인해야 할 것이 몇 건인지 알리는 표시 */
   badge?: 'adjustment'
+  /** 쓰지 않는 학교가 숨길 수 있는 기능 (`lib/feature`) */
+  feature?: FeatureKey
 }
 
 export interface NavGroup {
@@ -47,7 +51,8 @@ export const GROUPS: NavGroup[] = [
       { to: '/roster', label: '수강생 명단' },
       { to: '/capacity', label: '부서별 수강현황' },
       { to: '/student-detail', label: '학생 상세정보' },
-      { to: '/adjustments', label: '추가·취소 관리', badge: 'adjustment' },
+      { to: '/notices', label: '수강 변동 안내', feature: 'enrollNotice' },
+      { to: '/adjustments', label: '추가징수·환불 관리', badge: 'adjustment' },
       { to: '/changes', label: '변경 이력' },
     ],
   },
@@ -84,11 +89,11 @@ export const GROUPS: NavGroup[] = [
   },
   {
     key: 'system',
-    label: '시스템',
+    label: '설정',
     open: false,
     items: [
       { to: '/policy', label: '학년도 지원금 설정' },
-      { to: '/system', label: '백업·복원·업데이트' },
+      { to: '/system', label: '시스템 설정' },
     ],
   },
 ]

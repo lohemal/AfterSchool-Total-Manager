@@ -129,7 +129,7 @@ pub fn create(conn: &Connection, input: &RefundAdjustInput) -> AppResult<i64> {
     let e = repo::enrollment::get(conn, input.enrollment_id, &items)?;
     if e.status != "ACTIVE" {
         return Err(AppError::invalid(
-            "수강중인 학생만 환불·조정할 수 있습니다. 취소한 수강은 [추가·취소 관리]의 취소 환불 기록에서 재원을 지정하세요.",
+            "수강중인 학생만 환불·조정할 수 있습니다. 취소한 수강은 [추가징수·환불 관리]의 취소 환불 기록에서 재원을 지정하세요.",
         ));
     }
 

@@ -91,7 +91,7 @@ export function AdjustmentToggle({
             </Field>
           </div>
           <div className="hint" style={{ marginTop: 6 }}>
-            사유·메모는 추가·취소 관리 상세에 남습니다.
+            사유·메모는 추가징수·환불 관리 상세에 남습니다.
           </div>
         </>
       )}

@@ -814,7 +814,7 @@ pub fn generate(conn: &Connection, workspace_id: i64) -> AppResult<GenerateResul
             None => settle::settle_student(&input, &cfg),
             Some(units) => settle::settle_with_refunds(&input, &cfg, units).map_err(|e| {
                 AppError::invalid(format!(
-                    "환불 재원 지정이 지금 배분과 맞지 않습니다 ({}).\n{}\n[추가·취소 관리]에서 해당 환불의 재원을 다시 지정해 주세요.",
+                    "환불 재원 지정이 지금 배분과 맞지 않습니다 ({}).\n{}\n[추가징수·환불 관리]에서 해당 환불의 재원을 다시 지정해 주세요.",
                     student_name(conn, *sid),
                     item_names(conn, &e)
                 ))

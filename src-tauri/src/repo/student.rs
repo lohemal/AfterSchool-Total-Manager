@@ -44,7 +44,7 @@ pub fn list(conn: &Connection, year_id: i64, f: &StudentFilter) -> AppResult<Vec
          )
          SELECT s.id, s.grade, s.class_no, s.student_no, s.name, s.note,
                 COALESCE((SELECT GROUP_CONCAT(program) FROM elig WHERE student_id = s.id), ''),
-                s.transfer_out_date
+                s.transfer_out_date, s.phone, s.phone2
            FROM student s
           WHERE s.year_id = ?1",
     );
@@ -102,6 +102,8 @@ pub fn list(conn: &Connection, year_id: i64, f: &StudentFilter) -> AppResult<Vec
                 programs,
                 enrolment: enrolment_code(transfer_out_date.as_deref()).to_string(),
                 transfer_out_date,
+                phone: r.get(8)?,
+                phone2: r.get(9)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -410,7 +412,7 @@ pub fn transfer_set(conn: &Connection, id: i64, date: Option<&str>) -> AppResult
     if check.blocked {
         return Err(AppError::invalid(format!(
             "현재 수강 중인 프로그램이 {}건 있습니다 ({}). \
-             전출 처리 전에 [추가·취소 관리]에서 수강 취소를 완료하여 \
+             전출 처리 전에 [추가징수·환불 관리]에서 수강 취소를 완료하여 \
              최종 수강료를 확정해 주세요.",
             check.active_count,
             check.active_departments.join(" · ")

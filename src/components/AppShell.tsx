@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { api } from '@/ipc/api'
+import { useFeature } from '@/lib/feature'
 import { GROUPS, groupOf, load, type NavItem, reveal, setAll, store, TOP } from '@/lib/nav'
 import { useApp } from '@/lib/useApp'
 
@@ -13,7 +14,7 @@ import { Select } from './ui'
 export function AppShell() {
   const app = useApp()
 
-  // 추가·취소 관리에서 확인해야 할 것이 몇 건인지. **화면 필터와 무관한 전체**다
+  // 추가징수·환불 관리에서 확인해야 할 것이 몇 건인지. **화면 필터와 무관한 전체**다
   // — 걸러 놓은 바깥에 확인할 것이 있는데 0이면 그것을 영영 못 본다.
   const needs = useQuery({
     queryKey: ['adjustment-needs-check', app.workspaceId],
@@ -21,6 +22,10 @@ export function AppShell() {
     enabled: app.workspaceId !== null,
   })
   const needsCheck = needs.data ?? 0
+
+  // 쓰지 않기로 한 기능은 메뉴에서 뺀다 (설정 › 시스템 설정 › 일반 설정)
+  const notice = useFeature('enrollNotice')
+  const shown = (it: NavItem) => it.feature !== 'enrollNotice' || notice.on
 
   // 메뉴 접기·펼치기 (v0.1.15). 마지막 상태를 이 PC 에 기억한다.
   const { pathname } = useLocation()
@@ -96,7 +101,7 @@ export function AppShell() {
                     {on ? '▾' : '▸'}
                   </span>
                 </button>
-                {on && g.items.map(link)}
+                {on && g.items.filter(shown).map(link)}
               </div>
             )
           })}

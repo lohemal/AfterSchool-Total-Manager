@@ -1,5 +1,5 @@
 /**
- * 백업 · 복원 · 업데이트 (Phase 5).
+ * 시스템 설정 — 일반 설정 · 백업·복원 · 업데이트 (Phase 5, 탭은 v0.1.16).
  *
  * 이 화면이 지키는 것
  *
@@ -21,29 +21,88 @@ import { useState } from 'react'
 import { cmp, DataTable, type Column } from '@/components/DataTable'
 import { Confirm } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
-import { Button, Card, Empty, Notice } from '@/components/ui'
+import { Button, Card, Empty, Notice, Tabs } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
 import type { BackupFile } from '@/ipc/types'
+import { useFeature } from '@/lib/feature'
 import { useApp } from '@/lib/useApp'
+
+const TABS = [
+  { key: 'general', label: '일반 설정' },
+  { key: 'backup', label: '백업·복원' },
+  { key: 'update', label: '업데이트' },
+] as const
+
+type Tab = (typeof TABS)[number]['key']
 
 export function SystemPage() {
   const info = useQuery({ queryKey: ['app-info'], queryFn: api.appInfo })
+  const [tab, setTab] = useState<Tab>('general')
 
   return (
     <div className="page">
       <div className="page__head">
         <div>
-          <h1 className="page__title">백업 · 복원 · 업데이트</h1>
+          <h1 className="page__title">시스템 설정</h1>
           <p className="page__desc">
             업무 자료는 프로그램과 따로 보관됩니다. 업데이트해도 자료는 그대로 남습니다.
           </p>
         </div>
       </div>
 
-      <AppInfoCard />
-      <UpdateCard releaseUrl={info.data?.releaseUrl ?? ''} version={info.data?.version ?? ''} />
-      <BackupCard />
+      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+
+      {tab === 'general' && (
+        <>
+          <FeatureCard />
+          <AppInfoCard />
+        </>
+      )}
+      {tab === 'backup' && <BackupCard />}
+      {/* 내려받는 중에 다른 탭을 봐도 진행이 이어지도록 감추기만 한다 */}
+      <div hidden={tab !== 'update'}>
+        <UpdateCard releaseUrl={info.data?.releaseUrl ?? ''} version={info.data?.version ?? ''} />
+      </div>
     </div>
+  )
+}
+
+// ─────────────────────────────────────────────── 기능 사용 설정
+
+function FeatureCard() {
+  const toast = useToast()
+  const notice = useFeature('enrollNotice')
+
+  const change = (on: boolean) =>
+    notice
+      .set(on)
+      .then(() =>
+        toast.ok(on ? '수강 변동 안내를 다시 표시합니다.' : '수강 변동 안내를 숨겼습니다.'),
+      )
+      .catch((e) => toast.bad(errorMessage(e)))
+
+  return (
+    <Card title="기능 사용 설정">
+      <label className="switchRow">
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch"
+          checked={notice.on}
+          disabled={!notice.ready || notice.busy}
+          onChange={(e) => void change(e.target.checked)}
+        />
+        <span>
+          <b>수강 변동 안내</b>
+          <span className="hint" style={{ display: 'block', marginTop: 2 }}>
+            운영 중 추가·취소된 학생을 모아 강사에게 보낼 안내 문자를 만들고, 안내했는지
+            표시합니다. 끄면 메뉴와 [안내 문자 작성] 버튼이 사라집니다. 기존 안내 기록과 기본
+            문구는 그대로 남고, 끈 동안 생긴 변동은 따로 표시되어 다시 켰을 때 확인할 수
+            있습니다.
+          </span>
+        </span>
+      </label>
+    </Card>
   )
 }
 

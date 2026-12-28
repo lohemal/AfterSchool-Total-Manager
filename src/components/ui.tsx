@@ -261,3 +261,30 @@ export function Card({
     </section>
   )
 }
+
+/** 한 화면 안의 탭. 고른 것 하나만 진하게 — 추가징수·환불 관리와 같은 모양이다. */
+export function Tabs<K extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly { key: K; label: ReactNode }[]
+  value: K
+  onChange: (key: K) => void
+}) {
+  return (
+    <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+      {tabs.map((t) => (
+        <Button
+          key={t.key}
+          role="tab"
+          aria-selected={value === t.key}
+          variant={value === t.key ? 'primary' : 'default'}
+          onClick={() => onChange(t.key)}
+        >
+          {t.label}
+        </Button>
+      ))}
+    </div>
+  )
+}

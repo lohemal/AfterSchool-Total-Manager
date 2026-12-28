@@ -129,6 +129,14 @@ const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../../migrations/013_fee_rule.sql"),
         fk_off: false,
     },
+    // 학생 연락처 칸 둘과 수강 변동 안내 표. 더하기만 하므로 기존 자료판과 정산이
+    // 그대로다. 과거 이력에서 안내 줄을 만들지 않는다.
+    Migration {
+        version: 14,
+        name: "014_contact_notice",
+        sql: include_str!("../../migrations/014_contact_notice.sql"),
+        fk_off: false,
+    },
 ];
 
 pub fn latest_version() -> i32 {

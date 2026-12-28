@@ -13,6 +13,7 @@ import { ChangeLogPage } from '@/pages/ChangeLogPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { DepartmentsPage } from '@/pages/DepartmentsPage'
 import { EligibilityPage } from '@/pages/EligibilityPage'
+import { NoticePage } from '@/pages/NoticePage'
 import { PolicyPage } from '@/pages/PolicyPage'
 import { DreamPaymentPage } from '@/pages/DreamPaymentPage'
 import { FreeVoucherPage, VoucherPage } from '@/pages/ProgramResultPage'
@@ -92,6 +93,7 @@ function Shell({ onYearCreated }: { onYearCreated: () => void }) {
           <Route path="roster" element={<Guard>{<RosterPage />}</Guard>} />
           <Route path="capacity" element={<Guard>{<CapacityPage />}</Guard>} />
           <Route path="student-detail" element={<Guard>{<StudentDetailPage />}</Guard>} />
+          <Route path="notices" element={<Guard>{<NoticePage />}</Guard>} />
           <Route path="adjustments" element={<Guard>{<AdjustmentPage />}</Guard>} />
           <Route path="changes" element={<Guard>{<ChangeLogPage />}</Guard>} />
           <Route path="settlement" element={<Guard>{<SettlementPage />}</Guard>} />

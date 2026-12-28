@@ -1222,7 +1222,7 @@ fn block(conn: &Connection, sql: &str, args: &[&dyn ToSql], what: &str) -> AppRe
             "ADJUSTMENT_EXISTS",
             format!(
                 "{what}에 딸린 추가징수·환불 기록이 {n}건 있어 지울 수 없습니다. \
-                 [수강 관리 › 추가·취소 관리]에서 그 기록을 먼저 지워 주세요."
+                 [수강 관리 › 추가징수·환불 관리]에서 그 기록을 먼저 지워 주세요."
             ),
         ));
     }

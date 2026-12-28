@@ -131,7 +131,7 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
     let tables: Vec<String> = c
         .prepare(
             "SELECT name FROM sqlite_master
-              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('billing_adjustment_fund', 'dept_fee_rule', 'dept_day_sessions') ORDER BY name",
+              WHERE type = 'table' AND name NOT LIKE 'dream_%' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('billing_adjustment_fund', 'dept_fee_rule', 'dept_day_sessions', 'enroll_notice') ORDER BY name",
         )
         .unwrap()
         .query_map([], |r| r.get(0))
@@ -140,9 +140,9 @@ fn fingerprint(c: &Connection, ws: i64) -> Vec<String> {
         .unwrap();
     let mut out = Vec::new();
     for t in tables {
-        // 012 가 덧붙인 unlimited 열은 견주지 않는다(새 열 · 기본값 0).
+        // 012 의 unlimited 와 014 의 연락처 열은 견주지 않는다(새 열 · 기본값).
         let cols: Vec<String> = c
-            .prepare(&format!("SELECT name FROM pragma_table_info('{t}') WHERE name <> 'unlimited'"))
+            .prepare(&format!("SELECT name FROM pragma_table_info('{t}') WHERE name NOT IN ('unlimited', 'phone', 'phone2')"))
             .unwrap()
             .query_map([], |r| r.get::<_, String>(0))
             .unwrap()

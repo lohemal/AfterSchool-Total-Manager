@@ -1084,16 +1084,18 @@ pub fn student_detail(
     items: &[CostItem],
 ) -> AppResult<StudentDetail> {
     #[allow(clippy::type_complexity)]
-    let (grade, class_no, student_no, name, note, transfer_out_date): (
+    let (grade, class_no, student_no, name, note, transfer_out_date, phone, phone2): (
         i64,
         String,
         i64,
         String,
         String,
         Option<String>,
+        String,
+        String,
     ) = conn
         .query_row(
-            "SELECT grade, class_no, student_no, name, note, transfer_out_date
+            "SELECT grade, class_no, student_no, name, note, transfer_out_date, phone, phone2
                FROM student WHERE id = ?1",
             params![student_id],
             |r| {
@@ -1104,6 +1106,8 @@ pub fn student_detail(
                     r.get(3)?,
                     r.get(4)?,
                     r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
                 ))
             },
         )
@@ -1218,6 +1222,8 @@ pub fn student_detail(
             enrolment: crate::repo::student::enrolment_code(transfer_out_date.as_deref())
                 .to_string(),
             transfer_out_date,
+            phone,
+            phone2,
         },
         supports,
         workspaces,

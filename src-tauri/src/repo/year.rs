@@ -48,7 +48,7 @@ pub fn get_year(conn: &Connection, id: i64) -> AppResult<Year> {
 /// 학년도를 만들고 현재 학년도로 지정한다. 지원정책 두 줄(이용권·자유수강권)을 함께 만든다.
 ///
 /// 정책 값은 **비워 둔다** — 한도·대상학년은 시도마다 다르므로 프로그램이 임의로
-/// 정하지 않고 `시스템 › 학년도 지원금 설정`에서 받는다.
+/// 정하지 않고 `설정 › 학년도 지원금 설정`에서 받는다.
 pub fn create_year(conn: &Connection, year: i64, name: &str) -> AppResult<i64> {
     if !(2000..=2100).contains(&year) {
         return Err(AppError::invalid("학년도는 2000~2100 사이여야 합니다."));

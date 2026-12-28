@@ -261,7 +261,7 @@ pub fn fee_report(
 
 // ─────────────────────────────────── 추가징수 · 환불 (v0.1.5)
 
-/// 추가·취소 관리 두 탭.
+/// 추가징수·환불 관리 두 탭.
 #[tauri::command]
 pub fn adjustment_view(
     db: State<'_, Db>,

@@ -1,5 +1,5 @@
 /**
- * 수강 관리 › 추가·취소 관리 (v0.1.5, 설계안 26장).
+ * 수강 관리 › 추가징수·환불 관리 (v0.1.5, 설계안 26장).
  *
  * **수강생 명단과 다른 자료다.** 수강생 명단은 *지금 이 학생이 얼마를 내는가*를
  * 다루고, 여기는 *이미 한 번 걷은 뒤에 얼마를 더 걷거나 돌려주어야 하는가*를
@@ -170,7 +170,7 @@ export function AdjustmentPage() {
     return (
       <div className="page">
         <div className="page__head">
-          <h1 className="page__title">추가·취소 관리</h1>
+          <h1 className="page__title">추가징수·환불 관리</h1>
         </div>
         <Card>
           <Empty title="작업공간이 없습니다">
@@ -225,7 +225,7 @@ export function AdjustmentPage() {
     <div className="page">
       <div className="page__head">
         <div>
-          <h1 className="page__title">추가·취소 관리</h1>
+          <h1 className="page__title">추가징수·환불 관리</h1>
           <p className="page__desc">
             <b>{app.workspace?.name}</b> — 이미 한 번 걷은 뒤에 생긴 <b>추가징수</b>와{' '}
             <b>환불</b>입니다. 수강생 명단의 현재 금액과는 다른 자료입니다.

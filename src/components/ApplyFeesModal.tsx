@@ -214,7 +214,7 @@ export function ApplyFeesModal({
       {excluded.length > 0 && (
         <Notice tone="info">
           학생별로 고친 금액이나 추가징수·환불 기록이 있는 <b>{excluded.length}건</b>은 그대로
-          둡니다: {excluded.join(', ')}. 필요하면 [학생별 수정]이나 [추가·취소 관리]에서 확인해
+          둡니다: {excluded.join(', ')}. 필요하면 [학생별 수정]이나 [추가징수·환불 관리]에서 확인해
           주세요.
         </Notice>
       )}

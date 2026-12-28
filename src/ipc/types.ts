@@ -47,6 +47,9 @@ export interface Student {
   transferOutDate: string | null
   /** 오늘 기준으로 낸 재학상태 — 저장된 값이 아니다 */
   enrolment: Enrolment
+  /** 주 연락처 · 보조 연락처 (v0.1.16). 없으면 빈 글 */
+  phone: string
+  phone2: string
 }
 
 export interface TransferCheck {

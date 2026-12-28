@@ -36,9 +36,9 @@ describe('사이드바 접기·펼치기', () => {
     expect(reveal(s, '/settlement')).toBe(s)
   })
 
-  it('기존 메뉴 21개가 모두 있고 주소가 겹치지 않는다', () => {
+  it('메뉴가 모두 있고 주소가 겹치지 않는다', () => {
     const all = [...TOP, ...GROUPS.flatMap((g) => g.items)].map((i) => i.to)
-    expect(all).toHaveLength(23)
+    expect(all).toHaveLength(24)
     expect(new Set(all).size).toBe(all.length)
     expect(Object.values(setAll(true)).every(Boolean)).toBe(true)
   })
