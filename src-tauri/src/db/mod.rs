@@ -115,3 +115,7 @@ mod adjustment_migration_tests;
 #[cfg(test)]
 #[path = "dream_migration_tests.rs"]
 mod dream_migration_tests;
+
+#[cfg(test)]
+#[path = "notice_migration_tests.rs"]
+mod notice_migration_tests;
