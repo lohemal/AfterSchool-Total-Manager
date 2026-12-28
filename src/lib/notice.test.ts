@@ -25,7 +25,7 @@ const text = (g: NoticeGroup, opts: PhoneOpts = DEFAULT_PHONES) =>
 describe('개별 문구', () => {
   it('추가에는 주 연락처가, 취소에는 연락처가 없이 나온다', () => {
     expect(text(one({}))).toBe(
-      '선생님~ 3학년 2반 김가명(12번) 학생 A반 추가 신청했습니다.\n연락처: 010-0000-0001',
+      '선생님~ 3학년 2반 12번 김가명 학생 A반 추가 신청했습니다.\n연락처: 010-0000-0001',
     )
     expect(text(one({ kind: 'CANCEL' }))).toBe('선생님~ 3학년 2반 김가명 학생 취소했습니다.')
   })
@@ -153,7 +153,7 @@ it('취소 묶음에 동명이인이 있으면 번호로 가르고 연락처도 
   ])[0]
   const r = setPhone(text(g), g, 'CANCEL', 'main', true)
   expect(r.missed).toEqual([])
-  expect(r.text).toContain('2반 12번 김가명 학생\n  연락처: 010-0000-0012\n')
+  expect(r.text).toContain('2반 김가명(12번) 학생\n  연락처: 010-0000-0012\n')
   expect(r.text).toContain('2반 김가명(13번) 학생\n  연락처: 010-0000-0013\n')
   expect(setPhone(r.text, g, 'CANCEL', 'main', false).text).toBe(text(g))
 

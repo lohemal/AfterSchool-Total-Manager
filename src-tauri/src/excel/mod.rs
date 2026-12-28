@@ -272,11 +272,12 @@ pub fn preview_students_in(
 
 /// 연락처로 보이는 열에 적힌 것이 있으면 가린다. 읽어 쓰는 열만이 아니라 같은 이름이
 /// 겹친 열이나 '학부모 전화번호' 같은 열도 모두 가린다.
-fn hide_contact(cells: &[String], headers: &[String]) -> Vec<String> {
+fn hide_contact(cells: &[String], headers: &[String], used: [Option<usize>; 2]) -> Vec<String> {
     let mut out = cells.to_vec();
-    for (v, h) in out.iter_mut().zip(headers) {
+    for (i, v) in out.iter_mut().enumerate() {
+        let h = headers.get(i).map_or("", |h| h.as_str());
         let h: String = h.split_whitespace().collect();
-        let phone = ["연락처", "전화", "휴대", "핸드폰"].iter().any(|k| h.contains(k));
+        let phone = used.contains(&Some(i)) || ["연락처", "전화", "휴대", "핸드폰"].iter().any(|k| h.contains(k));
         if phone && !v.trim().is_empty() {
             *v = "(연락처 생략)".into();
         }
@@ -329,7 +330,7 @@ fn student_sheet(
     for (line, cells) in &sheet.rows {
         col.total += 1;
         // 오류·경고 목록은 파일로 내려받을 수 있다. 거기에 번호를 옮겨 적지 않는다.
-        let shown = &hide_contact(cells, &sheet.headers);
+        let shown = &hide_contact(cells, &sheet.headers, [c_phone, c_phone2]);
         let grade = read::parse_int(sheet.cell(cells, Some(c_grade)));
         // read::text 를 거친 값이라 엑셀이 숫자로 넣은 1도 "1"로 들어온다.
         let class_no = class_no::normalize(sheet.cell(cells, Some(c_class)));
