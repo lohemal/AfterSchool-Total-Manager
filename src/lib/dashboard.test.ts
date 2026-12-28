@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DashDeptRow, DashDeptStatus } from '@/ipc/types'
-import { isChanged, percent, rowDelta, rowId, signed, sumRows, viewRows } from './dashboard'
+import {
+  conditionText,
+  effectivePicks,
+  parsePicks,
+  percent,
+  rowMoved,
+  shortLabels,
+  signed,
+  sumRows,
+  trendPath,
+  trendPoints,
+  viewRows,
+} from './dashboard'
 
 let next = 1
 function row(
@@ -12,17 +24,20 @@ function row(
   endedCount: number | null,
   status: DashDeptStatus = 'BOTH',
 ): DashDeptRow {
-  const id = next++
+  const check = status === 'CHECK'
   return {
-    previousDepartmentId: status === 'CURRENT_ONLY' ? null : id,
-    currentDepartmentId: status === 'PREVIOUS_ONLY' ? null : id + 1000,
+    key: next++,
     label,
     status,
-    previousCount,
-    currentCount,
+    counts: [
+      status === 'CURRENT_ONLY' ? null : previousCount,
+      status === 'PREVIOUS_ONLY' ? null : currentCount,
+    ],
+    delta: check ? null : currentCount - previousCount,
     newCount,
     endedCount,
     keptCount: newCount === null ? null : currentCount - newCount,
+    changed: status !== 'BOTH' || newCount !== 0 || endedCount !== 0,
   }
 }
 
@@ -50,10 +65,8 @@ describe('증감 표시', () => {
 })
 
 describe('부서 표', () => {
-  it('인원이 같아도 구성원이 바뀌면 변동이다', () => {
-    expect(rowDelta(art)).toBe(0)
-    expect(isChanged(art)).toBe(true)
-    expect(isChanged(still)).toBe(false)
+  it('인원이 같아도 구성원이 바뀌면 변동 인원이 있다', () => {
+    expect([art.delta, rowMoved(art), rowMoved(check)]).toEqual([0, 4, null])
   })
 
   it('변동만 보기는 새로 생긴 부서와 확인 필요도 남긴다', () => {
@@ -81,11 +94,56 @@ describe('부서 표', () => {
   })
 
   it('합계는 넘긴 줄만 더한다', () => {
-    expect(sumRows(all)).toEqual({ previous: 65, current: 59, joined: 6, ended: 7 })
-    expect(sumRows([robot])).toEqual({ previous: 18, current: 20, joined: 3, ended: 1 })
+    expect(sumRows(all, 2)).toEqual({ counts: [65, 59], joined: 6, ended: 7 })
+    expect(sumRows([robot], 2)).toEqual({ counts: [18, 20], joined: 3, ended: 1 })
   })
 
-  it('줄 번호는 겹치지 않는다', () => {
-    expect(new Set(all.map(rowId)).size).toBe(all.length)
+  it('Excel 에 적을 조건을 글로 만든다', () => {
+    expect(conditionText(' 로봇 ', true)).toBe('부서명 검색 ‘로봇’ · 변동 있는 부서만')
+    expect(conditionText(' ', false)).toBe('')
+  })
+})
+
+describe('작업공간 이름 줄이기', () => {
+  it('연도를 떼고, 구분이 안 되면 원래 이름을 쓴다', () => {
+    expect(shortLabels(['2026년 9월', '여름방학', '2027년 1월'])).toEqual(['9월', '여름방학', '1월'])
+    const same = ['2026년 특강', '2027년 특강', '1기']
+    expect(shortLabels(same)).toEqual(same)
+    expect(shortLabels(['2026년', '1기', '2기'])).toEqual(['2026년', '1기', '2기'])
+    expect(shortLabels(['2026년 9월', '2026년 10월'])).toEqual(['2026년 9월', '2026년 10월'])
+  })
+})
+
+describe('고른 비교 작업공간', () => {
+  it('고른 적이 없으면 직전, 일부러 모두 해제했으면 없음', () => {
+    expect(effectivePicks([1, 2, 3], undefined)).toEqual([3])
+    expect(effectivePicks([1, 2, 3], [])).toEqual([])
+    expect(effectivePicks([], undefined)).toEqual([])
+  })
+
+  it('사라진 id 는 빼고 날짜순으로 놓으며, 남는 것이 없으면 직전으로 돌아간다', () => {
+    expect(effectivePicks([5, 2, 9], [9, 77, 5])).toEqual([5, 9])
+    expect(effectivePicks([5, 2, 9], [77])).toEqual([9])
+  })
+
+  it('깨진 저장값은 버린다', () => {
+    expect(parsePicks('{')).toEqual({})
+    expect(parsePicks('[1]')).toEqual({})
+    expect(parsePicks('{"1":[2,3],"4":"x","5":[],"6":["7"]}')).toEqual({ 1: [2, 3], 5: [] })
+  })
+})
+
+describe('인원 추이', () => {
+  it('많을수록 위에 있고 운영하지 않은 때에서 선이 끊긴다', () => {
+    const p = trendPoints([18, 20, null, 22], 10, 0, 100)
+    expect(p.map((x) => x.y)).toEqual([100, 50, null, 0])
+    expect(trendPath(p)).toBe('M5 100.0 L15 50.0 M35 0.0')
+  })
+
+  it('늘 0명이거나 변동이 없어도 그릴 수 있다', () => {
+    for (const p of [...trendPoints([0, 0], 10, 0, 100), ...trendPoints([7, 7], 10, 0, 100)]) {
+      expect(p.y).toBeGreaterThanOrEqual(0)
+      expect(p.y).toBeLessThanOrEqual(100)
+    }
   })
 })

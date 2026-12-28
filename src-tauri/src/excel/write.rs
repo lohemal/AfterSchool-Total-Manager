@@ -272,7 +272,7 @@ pub fn export_path(dir: &Path, base: &str, scope: &[&str]) -> AppResult<PathBuf>
 }
 
 /// 파일 이름에 쓸 수 없는 글자를 지운다.
-fn sanitize(s: &str) -> String {
+pub(crate) fn sanitize(s: &str) -> String {
     s.chars()
         .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .filter(|c| !c.is_whitespace())

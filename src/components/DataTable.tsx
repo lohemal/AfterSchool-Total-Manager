@@ -15,6 +15,8 @@ export interface Column<T> {
   key: string
   head: string
   align?: 'center' | 'left' | 'num'
+  /** 이 열의 머리글과 칸에 붙일 스타일 이름 */
+  className?: string
   width?: number
   /** 주면 열 제목을 눌러 **화면에서** 정렬할 수 있다 */
   sort?: (a: T, b: T) => number
@@ -131,6 +133,7 @@ export function DataTable<T>({
                     c.align === 'num' ? 'num' : '',
                     c.align === 'left' ? 'left' : '',
                     c.sort || c.sortable ? 'sortable' : '',
+                    c.className ?? '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -188,7 +191,11 @@ export function DataTable<T>({
                   {columns.map((c) => (
                     <td
                       key={c.key}
-                      className={[c.align === 'num' ? 'num' : '', c.align === 'left' ? 'left' : '']
+                      className={[
+                        c.align === 'num' ? 'num' : '',
+                        c.align === 'left' ? 'left' : '',
+                        c.className ?? '',
+                      ]
                         .filter(Boolean)
                         .join(' ')}
                     >
