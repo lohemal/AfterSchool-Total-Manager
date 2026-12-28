@@ -16,7 +16,8 @@ interface Item {
   id: number
   tone: Tone
   text: string
-  action?: { label: string; run: () => void }
+  /** `keepMs`: 누를 시간이 필요한 알림을 조금 더 오래 둔다 */
+  action?: { label: string; run: () => void; keepMs?: number }
 }
 
 interface Ctx {
@@ -44,7 +45,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((prev) => [...prev, { id, tone, text, action }])
     // 오류는 사람이 읽고 닫게 두고, 나머지는 스스로 사라진다.
     if (tone !== 'bad') {
-      window.setTimeout(() => setItems((prev) => prev.filter((i) => i.id !== id)), 4200)
+      window.setTimeout(
+        () => setItems((prev) => prev.filter((i) => i.id !== id)),
+        action?.keepMs ?? 4200,
+      )
     }
   }, [])
 

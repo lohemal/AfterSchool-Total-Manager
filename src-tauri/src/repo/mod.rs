@@ -14,6 +14,7 @@ pub mod eligibility;
 pub mod fee_report;
 pub mod fee_rule;
 pub mod enrollment;
+pub mod notice;
 pub mod policy;
 pub mod proposal;
 pub mod refund_adjust;
@@ -73,6 +74,9 @@ mod flow_tests;
 
 #[cfg(test)]
 mod enrollment_tests;
+
+#[cfg(test)]
+mod notice_tests;
 
 #[cfg(test)]
 mod settle_tests;

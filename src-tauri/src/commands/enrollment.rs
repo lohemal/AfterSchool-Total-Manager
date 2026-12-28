@@ -59,18 +59,25 @@ pub fn department_base_fees(db: State<'_, Db>, department_id: i64) -> AppResult<
 ///
 /// `db.write` 하나로 감싸므로 수강·금액·추가징수 기록이 **함께 남거나 함께
 /// 되돌아간다.**
+///
+/// `notice` 가 거짓이면 수강 변동 안내 대상으로 적지 않는다 — 최초 명단을 손으로
+/// 넣는 때다 (v0.1.16).
 #[tauri::command]
 pub fn enrollment_create(
     db: State<'_, Db>,
     workspace_id: i64,
     input: EnrollmentInput,
     adjustment: Option<crate::model::AdjustmentInput>,
+    notice: Option<bool>,
 ) -> AppResult<i64> {
     db.write(|c| {
         let items = repo::cost_items(c)?;
         let id = repo::enrollment::create(c, workspace_id, &input, &items)?;
         if let Some(adj) = adjustment.as_ref() {
             repo::adjustment::create_additional(c, id, adj, &items)?;
+        }
+        if notice.unwrap_or(true) {
+            repo::notice::record(c, id, repo::notice::ADD)?;
         }
         Ok(id)
     })

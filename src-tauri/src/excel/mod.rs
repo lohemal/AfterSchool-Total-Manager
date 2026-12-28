@@ -670,6 +670,24 @@ pub fn commit(
     Ok(ImportResult { added, updated })
 }
 
+/// 저장하면서 새로 생긴 수강만 안내 대상으로 적는다. 이미 수강 중이라 건너뛴 줄은
+/// 변동이 아니므로 적지 않는다.
+pub fn commit_with_notice(
+    conn: &Connection,
+    staged: Staged,
+    year_id: i64,
+    workspace_id: Option<i64>,
+) -> AppResult<ImportResult> {
+    let ws = match (&staged, workspace_id) {
+        (Staged::Enrollments(_), Some(ws)) => ws,
+        _ => return commit(conn, staged, year_id, workspace_id),
+    };
+    let before = repo::notice::last_enrollment_id(conn)?;
+    let r = commit(conn, staged, year_id, workspace_id)?;
+    repo::notice::record_added_since(conn, ws, before)?;
+    Ok(r)
+}
+
 // ─────────────────────────────────────────────── 내려받기
 
 pub fn export_students(

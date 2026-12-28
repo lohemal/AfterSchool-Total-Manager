@@ -76,6 +76,8 @@ pub fn excel_preview(
     Ok(preview)
 }
 
+/// `notice` 가 참이면 이번에 새로 생긴 수강을 안내 대상으로 적는다 (v0.1.16).
+/// 최초 명단 등록과 구별할 수 없어 사람이 고를 때만 한다.
 #[tauri::command]
 pub fn excel_commit(
     db: State<'_, Db>,
@@ -83,9 +85,16 @@ pub fn excel_commit(
     token: String,
     year_id: i64,
     workspace_id: Option<i64>,
+    notice: Option<bool>,
 ) -> AppResult<ImportResult> {
     let staged = stage.take(&token)?;
-    db.write(|c| excel::commit(c, staged, year_id, workspace_id))
+    db.write(|c| {
+        if notice.unwrap_or(false) {
+            excel::commit_with_notice(c, staged, year_id, workspace_id)
+        } else {
+            excel::commit(c, staged, year_id, workspace_id)
+        }
+    })
 }
 
 #[tauri::command]

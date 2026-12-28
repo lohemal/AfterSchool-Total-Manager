@@ -23,6 +23,7 @@ import type { CostItem, Enrollment, Fee } from '@/ipc/types'
 import { won } from '@/lib/format'
 
 import { AdjustmentToggle, adjustmentOf, todayISO } from './AdjustmentToggle'
+import type { NoticeAction } from './NoticeCompose'
 
 /** 숫자만 남긴다. 빈 칸은 0으로 본다. */
 function num(v: string): number {
@@ -35,11 +36,14 @@ export function CancelModal({
   items,
   onClose,
   onDone,
+  noticeAction,
 }: {
   target: Enrollment
   items: CostItem[]
   onClose: () => void
   onDone: () => void
+  /** [안내 문자 작성] 단추. 기능을 숨겼으면 없다 */
+  noticeAction?: NoticeAction
 }) {
   const toast = useToast()
   const [reason, setReason] = useState('')
@@ -84,6 +88,7 @@ export function CancelModal({
         refund
           ? `취소 처리하고 환불 ${won(환불합계)}원을 등록했습니다.`
           : `취소 처리되었습니다. 징수금액 ${won(afterTotal)}원`,
+        noticeAction?.(target.id),
       )
       onDone()
     },

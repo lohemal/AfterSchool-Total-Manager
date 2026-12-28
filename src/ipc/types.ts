@@ -1661,3 +1661,54 @@ export interface FeeImportPreview {
   candidates: [number, string][]
   rows: { departmentId: number; deptLabel: string; status: FeeImportStatus; sourceText: string }[]
 }
+
+// ── 수강 변동 안내 (v0.1.16)
+
+export type NoticeKind = 'ADD' | 'CANCEL'
+/** HELD 는 기능을 숨긴 동안 생긴 변동 — 미안내로 세지 않는다 */
+export type NoticeStatus = 'PENDING' | 'DONE' | 'SKIP' | 'HELD'
+
+export interface NoticeRow {
+  id: number
+  kind: NoticeKind
+  at: string
+  status: NoticeStatus
+  /** 사람이 완료로 처리한 시각. 실제 전송 시각이 아니다 */
+  doneAt: string | null
+  /** 뒤에 다른 변동이 있거나 지금 수강 상태와 맞지 않는다 */
+  changed: boolean
+  departmentId: number
+  deptLabel: string
+  grade: number
+  classNo: string
+  studentNo: number
+  name: string
+}
+
+export interface NoticeView {
+  rows: NoticeRow[]
+  others: { workspaceId: number; name: string; pending: number }[]
+}
+
+export interface NoticeDetail {
+  id: number
+  kind: NoticeKind
+  at: string
+  status: NoticeStatus
+  doneAt: string | null
+  changed: boolean
+  workspaceId: number
+  workspaceName: string
+  startDate: string
+  endDate: string
+  departmentId: number
+  deptName: string
+  deptClassName: string
+  teacher: string
+  grade: number
+  classNo: string
+  studentNo: number
+  name: string
+  phone: string
+  phone2: string
+}
