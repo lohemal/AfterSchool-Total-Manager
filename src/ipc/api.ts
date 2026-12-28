@@ -17,6 +17,7 @@ import type {
   BulkResult,
   DashCompare,
   DashDeptDetail,
+  DashFilter,
   BulkTarget,
   RefundAdjustInput,
   RefundFundInput,
@@ -532,21 +533,18 @@ export const api = {
   dreamExport: (jobId: number, path: string, outPath: string, transferDate: string) =>
     invoke<DreamExport>('dream_export', { jobId, path, outPath, transferDate }),
 
-  // ── 대시보드 비교. compareId 가 null 이면 날짜상 바로 앞 작업공간
-  dashboardCompare: (workspaceId: number, compareId: number | null) =>
-    invoke<DashCompare>('dashboard_compare', { workspaceId, compareId }),
-  dashboardDeptDetail: (
+  // ── 대시보드 비교. compareIds 가 null 이면 날짜상 바로 앞 작업공간, 빈 목록이면 비교 없음
+  dashboardCompare: (workspaceId: number, compareIds: number[] | null) =>
+    invoke<DashCompare>('dashboard_compare', { workspaceId, compareIds }),
+  dashboardDeptDetail: (workspaceId: number, compareIds: number[], key: number) =>
+    invoke<DashDeptDetail>('dashboard_dept_detail', { workspaceId, compareIds, key }),
+  dashboardExport: (
     workspaceId: number,
-    compareId: number,
-    previousDepartmentId: number | null,
-    currentDepartmentId: number | null,
+    compareIds: number[],
+    withStudents: boolean,
+    filter: DashFilter | null,
   ) =>
-    invoke<DashDeptDetail>('dashboard_dept_detail', {
-      workspaceId,
-      compareId,
-      previousDepartmentId,
-      currentDepartmentId,
-    }),
+    invoke<ExportResult>('dashboard_export', { workspaceId, compareIds, withStudents, filter }),
 
   // ── 지원금 사용 대장 (v0.1.13)
   ledgerView: (yearId: number, program: ProgramCode, periodId: number | null) =>

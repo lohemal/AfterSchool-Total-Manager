@@ -18,6 +18,7 @@ pub use custom_fee::export_custom_fee;
 pub use capacity::{export_capacity, status_text};
 pub mod adjustment;
 pub mod admin;
+pub mod dashboard;
 pub mod dept_fees;
 pub mod read;
 pub mod settle_detail;
@@ -1064,3 +1065,7 @@ mod capacity_tests;
 #[cfg(test)]
 #[path = "custom_fee_tests.rs"]
 mod custom_fee_tests;
+
+#[cfg(test)]
+#[path = "dashboard_tests.rs"]
+mod dashboard_tests;

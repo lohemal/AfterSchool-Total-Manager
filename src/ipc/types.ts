@@ -1537,6 +1537,8 @@ export interface BulkResult {
 export interface DashWorkspace {
   id: number
   name: string
+  /** 보여 주는 이름. 이름이 같은 작업공간이 있으면 기간이 붙는다 */
+  label: string
   startDate: string
   endDate: string
 }
@@ -1546,31 +1548,40 @@ export interface DashTotals {
   students: number
   /** 수강 건수 */
   enrollments: number
+  /** 운영 부서 */
+  departments: number
 }
 
-export type DashDeptStatus = 'BOTH' | 'CURRENT_ONLY' | 'PREVIOUS_ONLY' | 'CHECK'
+export type DashDeptStatus =
+  | 'BOTH'
+  | 'PAUSED'
+  | 'CURRENT_ONLY'
+  | 'PREVIOUS_ONLY'
+  | 'MIDDLE_ONLY'
+  | 'CHECK'
 
 export interface DashDeptRow {
-  previousDepartmentId: number | null
-  currentDepartmentId: number | null
+  /** 줄 번호 */
+  key: number
   label: string
   status: DashDeptStatus
-  previousCount: number
-  currentCount: number
-  /** `CHECK` 이면 견줄 짝이 없어 셋 다 null */
+  /** `periods` 차례. 그때 부서가 없었으면 null (0명과 다르다) */
+  counts: (number | null)[]
+  /** 견줄 작업공간이 없거나 `CHECK` 이면 넷 다 null */
+  delta: number | null
   newCount: number | null
   endedCount: number | null
   keptCount: number | null
+  /** 고른 기간 어디에서든 달라졌거나 확인이 필요하다 */
+  changed: boolean
 }
 
 export interface DashCompare {
-  workspace: DashWorkspace
-  /** 견줄 작업공간이 없으면 null */
-  compare: DashWorkspace | null
-  compareIsLater: boolean
+  /** 견준 작업공간(날짜순). 마지막이 늘 현재 작업공간 */
+  periods: DashWorkspace[]
+  totals: DashTotals[]
+  /** 현재보다 앞선 같은 학년도 작업공간 (날짜순) */
   candidates: DashWorkspace[]
-  current: DashTotals
-  previous: DashTotals | null
   rows: DashDeptRow[]
 }
 
@@ -1582,15 +1593,29 @@ export interface DashStudent {
   name: string
 }
 
+export type DashPattern = 'ALL' | 'NEW' | 'ENDED' | 'RESUMED' | 'MIDDLE'
+
+export interface DashHistory {
+  student: DashStudent
+  attended: boolean[]
+  pattern: DashPattern
+}
+
 export interface DashDeptDetail {
-  workspace: DashWorkspace
-  compare: DashWorkspace
+  periods: DashWorkspace[]
   row: DashDeptRow
   newStudents: DashStudent[]
   endedStudents: DashStudent[]
   keptStudents: DashStudent[]
-  /** `CHECK` 일 때만 */
-  unmatchedStudents: DashStudent[]
+  history: DashHistory[]
+  /** 견주지 않을 때(`CHECK` · 비교 대상 없음)의 수강생 */
+  roster: DashStudent[]
+}
+
+/** 화면에 보이는 줄만 Excel 로 낼 때 */
+export interface DashFilter {
+  keys: number[]
+  condition: string
 }
 
 // ─────────────────────────────────────────────── 수강료 자동 계산 (v0.1.15)

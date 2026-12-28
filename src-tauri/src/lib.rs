@@ -215,6 +215,7 @@ pub fn run() {
             commands::excel::dept_fee_apply,
             commands::dashboard::dashboard_compare,
             commands::dashboard::dashboard_dept_detail,
+            commands::dashboard::dashboard_export,
             commands::ledger::ledger_view,
             commands::ledger::ledger_student,
             commands::ledger::ledger_summary_export,
