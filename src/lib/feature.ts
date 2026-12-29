@@ -21,9 +21,18 @@ export const FEATURES = {
 
 export type FeatureKey = keyof typeof FEATURES
 
-/** 저장된 적이 없으면 켜진 것이다 */
-export function isOn(value: string | null | undefined): boolean {
-  return value !== '0'
+/**
+ * 저장된 적이 없을 때의 값 (v0.1.17). 사람이 켜거나 끈 적이 있으면 그 값이 먼저다.
+ * 수강 변동 안내는 Rust(`repo/notice.rs` 의 `DEFAULT_ON`)도 같은 기본값을 쓴다 — 함께 고친다.
+ */
+export const DEFAULT_ON: Record<FeatureKey, boolean> = {
+  enrollNotice: false,
+  dreamPayment: false,
+  customFee: true,
+}
+
+export function isOn(key: FeatureKey, value: string | null | undefined): boolean {
+  return value == null ? DEFAULT_ON[key] : value !== '0'
 }
 
 export function useFeature(key: FeatureKey) {
@@ -36,7 +45,7 @@ export function useFeature(key: FeatureKey) {
   })
   return {
     /** 읽는 동안에는 숨겨 둔다 — 끈 기능이 잠깐 보였다 사라지지 않게 */
-    on: q.isSuccess && isOn(q.data),
+    on: q.isSuccess && isOn(key, q.data),
     ready: q.isSuccess,
     /** 아직 읽는 중. 읽지 못한 것은 끝난 것으로 본다 — 화면이 빈 채로 남지 않게 */
     pending: q.isPending,

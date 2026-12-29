@@ -33,8 +33,11 @@ fn adj(on: &str) -> Option<AdjustmentInput> {
 }
 
 impl F {
+    /// 기능을 켜 둔 학교
     fn new() -> Self {
-        Self::with(Db::open_memory().unwrap())
+        let f = Self::with(Db::open_memory().unwrap());
+        f.feature(true);
+        f
     }
 
     fn with(db: Db) -> Self {
@@ -385,4 +388,26 @@ fn 다시_열어도_백업을_되돌려도_안내_상태가_남는다() {
     db.write(|c| notice::set_status(c, &[id], "PENDING")).unwrap();
     db.restore(std::path::Path::new(&backup.path)).unwrap();
     확인();
+}
+
+#[test]
+fn 설정한_적이_없으면_숨긴_것으로_보고_저장한_값이_있으면_그_값을_따른다() {
+    let f = F::with(Db::open_memory().unwrap());
+    let d = f.dept("로봇과학", "A반");
+    let 전 = f.version();
+    f.add(f.student(1, "김가명"), d, None, true).unwrap();
+    let 판 = f.version();
+    assert!(판 > 전);
+    f.feature(true);
+    f.add(f.student(2, "박가명"), d, None, true).unwrap();
+    f.feature(false);
+    f.add(f.student(3, "이가명"), d, None, true).unwrap();
+    assert_eq!(
+        f.rows().iter().map(|r| r.status.as_str()).collect::<Vec<_>>(),
+        ["HELD", "PENDING", "HELD"]
+    );
+    // 켜고 끄는 것만으로는 자료판이 오르지 않는다
+    let 뒤 = f.version();
+    f.feature(true);
+    assert_eq!(f.version(), 뒤);
 }

@@ -79,7 +79,7 @@ export function ExcelTools({
         kind === 'enrollments' && workspaceId
           ? (await api.enrollmentPage(workspaceId, {}, [], 1, 1)).total > 0
           : false
-      const hidden = running && !isOn(await api.getSetting(FEATURES.enrollNotice))
+      const hidden = running && !isOn('enrollNotice', await api.getSetting(FEATURES.enrollNotice))
       setAskNotice(running && !hidden)
       setQuiet(hidden)
       setClearOld(null)

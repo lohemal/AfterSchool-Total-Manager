@@ -17,6 +17,8 @@ pub const CANCEL: &str = "CANCEL";
 
 /// `src/lib/feature.ts` 의 같은 열쇠.
 const FEATURE: &str = "feature.enroll_notice";
+/// 저장된 적이 없을 때 켜져 있는가. `feature.ts` 의 `DEFAULT_ON.enrollNotice` 와 같아야 한다.
+const DEFAULT_ON: bool = false;
 
 /// 뒤에 다른 변동이 있거나 지금 수강 상태와 맞지 않는 기록.
 ///
@@ -95,8 +97,8 @@ pub struct NoticeDetail {
 /// 새로 생긴 변동의 첫 상태. 기능을 숨긴 동안에는 `HELD` 로 따로 둔다 — 다시 켰을 때
 /// 놓치지도, 미안내로 쏟아지지도 않게.
 fn first_status(conn: &Connection) -> AppResult<&'static str> {
-    let off = crate::repo::setting::get(conn, FEATURE)?.as_deref() == Some("0");
-    Ok(if off { "HELD" } else { "PENDING" })
+    let on = crate::repo::setting::get(conn, FEATURE)?.map_or(DEFAULT_ON, |v| v != "0");
+    Ok(if on { "PENDING" } else { "HELD" })
 }
 
 /// 수강 한 건의 추가·취소를 적는다. 수강을 바꾼 트랜잭션 안에서 부른다.

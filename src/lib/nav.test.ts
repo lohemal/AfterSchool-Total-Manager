@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { canShow, defaults, GROUPS, groupOf, parse, reveal, setAll, shownItems, TOP } from './nav'
-import { FEATURES, isOn, type FeatureKey } from './feature'
+import { DEFAULT_ON, FEATURES, isOn, type FeatureKey } from './feature'
 
 describe('사이드바 접기·펼치기', () => {
   it('처음에는 수강 관리와 정산 관리만 펼친다', () => {
@@ -54,9 +54,19 @@ describe('사이드바 접기·펼치기', () => {
     expect(canShow('/custom-fee', all)).toBe(true)
   })
 
-  it('저장된 적 없는 기능은 켜져 있고, 기존 설정 이름은 그대로다', () => {
-    expect([null, undefined, '1'].map(isOn)).toEqual([true, true, true])
-    expect(isOn('0')).toBe(false)
+  it('저장된 적 없으면 기본값, 저장한 값이 있으면 그 값이다. 설정 이름은 그대로다', () => {
+    expect(DEFAULT_ON).toEqual({ enrollNotice: false, dreamPayment: false, customFee: true })
+    for (const k of Object.keys(FEATURES) as FeatureKey[]) {
+      expect([null, undefined].map((v) => isOn(k, v))).toEqual([DEFAULT_ON[k], DEFAULT_ON[k]])
+      expect(isOn(k, '1')).toBe(true)
+      expect(isOn(k, '0')).toBe(false)
+    }
+    // 일부만 저장된 경우 — 저장한 것만 그 값을 따르고 나머지는 기본값이다
+    const saved: Partial<Record<FeatureKey, string>> = { dreamPayment: '1' }
+    const on = Object.fromEntries(
+      (Object.keys(FEATURES) as FeatureKey[]).map((k) => [k, isOn(k, saved[k])]),
+    )
+    expect(on).toEqual({ enrollNotice: false, dreamPayment: true, customFee: true })
     expect(FEATURES.enrollNotice).toBe('feature.enroll_notice')
     expect(new Set(Object.values(FEATURES)).size).toBe(3)
   })
