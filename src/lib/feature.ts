@@ -5,7 +5,8 @@
  * (숨긴 동안 생긴 수강 변동은 '미안내'로 쌓지 않는다). 백업·복원에 함께 따라간다.
  * `app_setting` 에는 자료판 트리거가 없어 켜고 꺼도 정산은 그대로다.
  *
- * 기능을 더하려면 여기에 한 줄을 더하고 메뉴에 `feature` 를 적는다.
+ * 기능을 더하려면 여기에 한 줄을 더하고 메뉴에 `feature` 를 적는다. 주소로 바로 들어오는 것은
+ * `FeatureGate`(App)가 막는다. 숨기는 것은 화면뿐이다 — 자료와 정산에는 손대지 않는다.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +15,8 @@ import { api } from '@/ipc/api'
 
 export const FEATURES = {
   enrollNotice: 'feature.enroll_notice',
+  dreamPayment: 'feature.dream_payment',
+  customFee: 'feature.custom_fee',
 } as const
 
 export type FeatureKey = keyof typeof FEATURES

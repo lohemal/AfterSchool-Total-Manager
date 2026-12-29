@@ -11,6 +11,7 @@
 
 import type { CostItem, DeptCalc, Fee, FeeSetting, FeeUnit } from '@/ipc/types'
 import { DAY_ORDER, parseDays, won } from '@/lib/format'
+import { useFeature } from '@/lib/feature'
 import { UNIT_LABEL } from '@/lib/feeRule'
 
 import { MoneyInput, Notice, Select } from './ui'
@@ -38,6 +39,7 @@ export function FeeRuleEditor({
   applyCalc: boolean
   onApplyCalc: (v: boolean) => void
 }) {
+  const customFee = useFeature('customFee')
   const picked = parseDays(days)
   const auto = setting.rules.length > 0
   const sessionsOf = (d: string) => setting.daySessions.find((x) => x.day === d)?.sessions ?? 0
@@ -233,6 +235,9 @@ export function FeeRuleEditor({
         <div className="hint" style={{ marginTop: 8 }}>
           휴업일은 [수강료 일괄 계산]에서, 날짜별 휴강·보강은 [행정자료 › 맞춤형 강사료]에서
           관리합니다. 수강중인 학생의 금액은 여기서 바뀌지 않습니다.
+          {customFee.ready &&
+            !customFee.on &&
+            ' [맞춤형 강사료] 화면은 지금 숨겨 두었습니다 — [시스템 설정 › 일반 설정]에서 다시 켤 수 있습니다.'}
         </div>
       )}
     </>

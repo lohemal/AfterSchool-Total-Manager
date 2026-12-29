@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { AppShell } from '@/components/AppShell'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ToastProvider } from '@/components/Toast'
 import { Button } from '@/components/ui'
 import { errorMessage } from '@/ipc/api'
+import { useFeature, type FeatureKey } from '@/lib/feature'
 import { AppProvider, useApp } from '@/lib/useApp'
 import { AdjustmentPage } from '@/pages/AdjustmentPage'
 import { ChangeLogPage } from '@/pages/ChangeLogPage'
@@ -100,13 +101,13 @@ function Shell({ onYearCreated }: { onYearCreated: () => void }) {
           <Route path="self-pay" element={<Guard>{<SelfPayPage />}</Guard>} />
           <Route path="voucher" element={<Guard>{<VoucherPage />}</Guard>} />
           <Route path="free-voucher" element={<Guard>{<FreeVoucherPage />}</Guard>} />
-          <Route path="dream-payment" element={<Guard>{<DreamPaymentPage />}</Guard>} />
+          <Route path="dream-payment" element={<FeatureGate feature="dreamPayment"><DreamPaymentPage /></FeatureGate>} />
           <Route path="ledger/voucher" element={<Guard>{<VoucherLedgerPage />}</Guard>} />
           <Route path="ledger/free-voucher" element={<Guard>{<FreeVoucherLedgerPage />}</Guard>} />
           <Route path="policy" element={<Guard>{<PolicyPage />}</Guard>} />
           <Route path="proposal" element={<Guard>{<ProposalPage />}</Guard>} />
           <Route path="fee-report" element={<Guard>{<FeeReportPage />}</Guard>} />
-          <Route path="custom-fee" element={<Guard>{<CustomFeePage />}</Guard>} />
+          <Route path="custom-fee" element={<FeatureGate feature="customFee"><CustomFeePage /></FeatureGate>} />
           <Route path="system" element={<Guard>{<SystemPage />}</Guard>} />
         </Route>
       </Routes>
@@ -124,6 +125,13 @@ function YearGate({ onCreated }: { onCreated: () => void }) {
       <WelcomePage onCreated={onCreated} />
     </div>
   )
+}
+
+/** 숨긴 기능의 주소로 들어오면 대시보드로 보낸다. 설정을 읽는 동안에는 비워 둔다 */
+function FeatureGate({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
+  const f = useFeature(feature)
+  if (!f.ready) return null
+  return f.on ? <Guard>{children}</Guard> : <Navigate to="/" replace />
 }
 
 function Guard({ children }: { children: ReactNode }) {

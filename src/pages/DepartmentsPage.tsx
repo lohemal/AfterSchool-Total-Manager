@@ -21,6 +21,7 @@ import { useToast } from '@/components/Toast'
 import { Button, Card, Empty, Field, Input, Notice, Search } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
 import type { Department, DepartmentInput, Fee, FeeSetting } from '@/ipc/types'
+import { useFeature } from '@/lib/feature'
 import { won } from '@/lib/format'
 import { GRADES, gradeText, toggleGrade } from '@/lib/grades'
 import type { SortSpec } from '@/lib/sortSpec'
@@ -499,6 +500,7 @@ function DepartmentModal({
 }) {
   const app = useApp()
   const toast = useToast()
+  const customFee = useFeature('customFee')
   const items = app.boot.costItems
 
   const [form, setForm] = useState<DepartmentInput>({
@@ -678,6 +680,9 @@ function DepartmentModal({
         <b>0차시 = 맞춤형 프로그램 아님</b>입니다. 1 이상으로 두면 [맞춤형 강사료] 화면에서 실제
         수업일과 강사료를 셉니다. 날짜마다 차시를 따로 고치거나 휴강·보강을 넣는 일은 그 화면에서
         합니다.
+        {customFee.ready &&
+          !customFee.on &&
+          ' [맞춤형 강사료] 화면은 지금 숨겨 두었습니다 — [시스템 설정 › 일반 설정]에서 다시 켤 수 있습니다.'}
       </div>
 
       <div className="formRow">

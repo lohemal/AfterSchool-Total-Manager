@@ -946,6 +946,10 @@
   cursor: pointer;
 }
 
+.switchRow + .switchRow {
+  margin-top: 16px;
+}
+
 .switch {
   appearance: none;
   flex: none;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaults, GROUPS, groupOf, parse, reveal, setAll, TOP } from './nav'
+import { defaults, GROUPS, groupOf, parse, reveal, setAll, shownItems, TOP } from './nav'
+import { FEATURES, isOn, type FeatureKey } from './feature'
 
 describe('사이드바 접기·펼치기', () => {
   it('처음에는 수강 관리와 정산 관리만 펼친다', () => {
@@ -34,6 +35,28 @@ describe('사이드바 접기·펼치기', () => {
     // 그룹 밖이거나 이미 펼쳐졌으면 같은 값 — 다시 저장하지 않는다
     expect(reveal(s, '/start')).toBe(s)
     expect(reveal(s, '/settlement')).toBe(s)
+  })
+
+  it('고른 기능만 메뉴에서 빠지고 나머지 차례는 그대로다', () => {
+    const all = { enrollNotice: true, dreamPayment: true, customFee: true }
+    const menu = (on: Record<FeatureKey, boolean>) =>
+      GROUPS.flatMap((g) => shownItems(g.items, on)).map((i) => i.to)
+    const full = GROUPS.flatMap((g) => g.items).map((i) => i.to)
+    expect(menu(all)).toEqual(full)
+    const paths = { enrollNotice: '/notices', dreamPayment: '/dream-payment', customFee: '/custom-fee' }
+    for (const k of Object.keys(FEATURES) as FeatureKey[]) {
+      expect(menu({ ...all, [k]: false })).toEqual(full.filter((t) => t !== paths[k]))
+    }
+    const none = { enrollNotice: false, dreamPayment: false, customFee: false }
+    expect(menu(none)).toHaveLength(full.length - 3)
+    expect(GROUPS.every((g) => shownItems(g.items, none).length > 0)).toBe(true)
+  })
+
+  it('저장된 적 없는 기능은 켜져 있고, 기존 설정 이름은 그대로다', () => {
+    expect([null, undefined, '1'].map(isOn)).toEqual([true, true, true])
+    expect(isOn('0')).toBe(false)
+    expect(FEATURES.enrollNotice).toBe('feature.enroll_notice')
+    expect(new Set(Object.values(FEATURES)).size).toBe(3)
   })
 
   it('메뉴가 모두 있고 주소가 겹치지 않는다', () => {

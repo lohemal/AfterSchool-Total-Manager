@@ -65,7 +65,7 @@ export const GROUPS: NavGroup[] = [
       { to: '/self-pay', label: '수익자' },
       { to: '/voucher', label: '방과후 이용권' },
       { to: '/free-voucher', label: '자유수강권' },
-      { to: '/dream-payment', label: '방과후드림 결제관리' },
+      { to: '/dream-payment', label: '방과후드림 결제관리', feature: 'dreamPayment' },
     ],
   },
   {
@@ -84,7 +84,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { to: '/proposal', label: '품의 양식 받기' },
       { to: '/fee-report', label: '학생별 징수 내역' },
-      { to: '/custom-fee', label: '맞춤형 강사료' },
+      { to: '/custom-fee', label: '맞춤형 강사료', feature: 'customFee' },
     ],
   },
   {
@@ -97,6 +97,11 @@ export const GROUPS: NavGroup[] = [
     ],
   },
 ]
+
+/** 쓰지 않기로 한 기능을 뺀 메뉴. 차례는 그대로다 */
+export function shownItems(items: NavItem[], on: Record<FeatureKey, boolean>): NavItem[] {
+  return items.filter((i) => !i.feature || on[i.feature])
+}
 
 export type NavState = Record<string, boolean>
 

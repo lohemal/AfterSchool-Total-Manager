@@ -6,7 +6,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { api } from '@/ipc/api'
 import { useFeature } from '@/lib/feature'
-import { GROUPS, groupOf, load, type NavItem, reveal, setAll, store, TOP } from '@/lib/nav'
+import { GROUPS, groupOf, load, type NavItem, reveal, setAll, shownItems, store, TOP } from '@/lib/nav'
 import { useApp } from '@/lib/useApp'
 
 import { Select } from './ui'
@@ -24,8 +24,11 @@ export function AppShell() {
   const needsCheck = needs.data ?? 0
 
   // 쓰지 않기로 한 기능은 메뉴에서 뺀다 (설정 › 시스템 설정 › 일반 설정)
-  const notice = useFeature('enrollNotice')
-  const shown = (it: NavItem) => it.feature !== 'enrollNotice' || notice.on
+  const on = {
+    enrollNotice: useFeature('enrollNotice').on,
+    dreamPayment: useFeature('dreamPayment').on,
+    customFee: useFeature('customFee').on,
+  }
 
   // 메뉴 접기·펼치기 (v0.1.15). 마지막 상태를 이 PC 에 기억한다.
   const { pathname } = useLocation()
@@ -78,16 +81,16 @@ export function AppShell() {
           </div>
 
           {GROUPS.map((g) => {
-            const on = open[g.key]
+            const unfolded = open[g.key]
             // 접힌 그룹 안에 지금 화면이나 확인할 것이 있으면 제목에서 알린다
-            const hidden = !on && here === g.key
-            const alert = !on && needsCheck > 0 && g.items.some((i) => i.badge === 'adjustment')
+            const hidden = !unfolded && here === g.key
+            const alert = !unfolded && needsCheck > 0 && g.items.some((i) => i.badge === 'adjustment')
             return (
               <div className="sidebar__group" key={g.key}>
                 <button
                   type="button"
                   className={hidden ? 'sidebar__toggle sidebar__toggle--here' : 'sidebar__toggle'}
-                  aria-expanded={on}
+                  aria-expanded={unfolded}
                   title={hidden ? '지금 보는 화면이 이 안에 있습니다' : undefined}
                   onClick={() => setOpen((s) => ({ ...s, [g.key]: !s[g.key] }))}
                 >
@@ -98,10 +101,10 @@ export function AppShell() {
                     </span>
                   )}
                   <span className="sidebar__arrow" aria-hidden>
-                    {on ? '▾' : '▸'}
+                    {unfolded ? '▾' : '▸'}
                   </span>
                 </button>
-                {on && g.items.filter(shown).map(link)}
+                {unfolded && shownItems(g.items, on).map(link)}
               </div>
             )
           })}

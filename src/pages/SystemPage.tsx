@@ -24,7 +24,7 @@ import { useToast } from '@/components/Toast'
 import { Button, Card, Empty, Notice, Tabs } from '@/components/ui'
 import { api, errorMessage } from '@/ipc/api'
 import type { BackupFile } from '@/ipc/types'
-import { useFeature } from '@/lib/feature'
+import { useFeature, type FeatureKey } from '@/lib/feature'
 import { useApp } from '@/lib/useApp'
 
 const TABS = [
@@ -69,41 +69,72 @@ export function SystemPage() {
 
 // ─────────────────────────────────────────────── 기능 사용 설정
 
+/** 스위치는 서로 묶이지 않는다. 차례는 화면에 보이는 차례다 */
+const FEATURE_ROWS: { key: FeatureKey; label: string; hint: string }[] = [
+  {
+    key: 'enrollNotice',
+    label: '수강 변동 안내',
+    hint:
+      '운영 중 추가·취소된 학생을 모아 강사에게 보낼 안내 문자를 만들고, 안내했는지 표시합니다. ' +
+      '끄면 메뉴와 [안내 문자 작성] 버튼이 사라집니다. 기존 안내 기록과 기본 문구는 그대로 남고, ' +
+      '끈 동안 생긴 변동은 따로 표시되어 다시 켰을 때 확인할 수 있습니다.',
+  },
+  {
+    key: 'dreamPayment',
+    label: '방과후드림 결제관리',
+    hint: '방과후드림 결제자료의 재원별 배분 및 정산 파일을 관리합니다.',
+  },
+  {
+    key: 'customFee',
+    label: '맞춤형 강사료',
+    hint: '맞춤형 프로그램의 강사료 계산 및 행정자료를 관리합니다.',
+  },
+]
+
 function FeatureCard() {
+  return (
+    <Card title="기능 사용 설정">
+      <div className="hint" style={{ marginBottom: 14 }}>
+        기능을 사용하지 않도록 설정해도 기존 업무자료는 삭제되지 않습니다. 다시 활성화하면 이전
+        자료를 사용할 수 있습니다.
+      </div>
+      {FEATURE_ROWS.map((r) => (
+        <FeatureRow key={r.key} feature={r.key} label={r.label} hint={r.hint} />
+      ))}
+    </Card>
+  )
+}
+
+function FeatureRow({ feature, label, hint }: { feature: FeatureKey; label: string; hint: string }) {
   const toast = useToast()
-  const notice = useFeature('enrollNotice')
+  const f = useFeature(feature)
 
   const change = (on: boolean) =>
-    notice
+    f
       .set(on)
       .then(() => {
-        if (!on) toast.dropAction('enrollNotice')
-        toast.ok(on ? '수강 변동 안내를 다시 표시합니다.' : '수강 변동 안내를 숨겼습니다.')
+        if (!on) toast.dropAction(feature)
+        toast.ok(on ? `${label}를 다시 표시합니다.` : `${label}를 숨겼습니다.`)
       })
       .catch((e) => toast.bad(errorMessage(e)))
 
   return (
-    <Card title="기능 사용 설정">
-      <label className="switchRow">
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={notice.on}
-          disabled={!notice.ready || notice.busy}
-          onChange={(e) => void change(e.target.checked)}
-        />
-        <span>
-          <b>수강 변동 안내</b>
-          <span className="hint" style={{ display: 'block', marginTop: 2 }}>
-            운영 중 추가·취소된 학생을 모아 강사에게 보낼 안내 문자를 만들고, 안내했는지
-            표시합니다. 끄면 메뉴와 [안내 문자 작성] 버튼이 사라집니다. 기존 안내 기록과 기본
-            문구는 그대로 남고, 끈 동안 생긴 변동은 따로 표시되어 다시 켰을 때 확인할 수
-            있습니다.
-          </span>
+    <label className="switchRow">
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={f.on}
+        disabled={!f.ready || f.busy}
+        onChange={(e) => void change(e.target.checked)}
+      />
+      <span>
+        <b>{label}</b>
+        <span className="hint" style={{ display: 'block', marginTop: 2 }}>
+          {hint}
         </span>
-      </label>
-    </Card>
+      </span>
+    </label>
   )
 }
 
