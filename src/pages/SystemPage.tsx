@@ -452,6 +452,8 @@ function BackupCard() {
           : '복원했습니다.',
       )
       // 모든 화면이 새 자료를 읽도록 캐시를 비운다
+      // 기능 사용 설정은 옛 값을 버리고 다시 읽는다 — 숨긴 화면이 잠깐이라도 열리지 않게
+      void qc.resetQueries({ queryKey: ['setting'] })
       void qc.invalidateQueries()
       app.reload()
     },
@@ -495,6 +497,8 @@ function BackupCard() {
           ? `복원했습니다. 자료구조를 ${r.fromVersion} → ${r.toVersion}으로 올렸습니다.`
           : '복원했습니다.',
       )
+      // 기능 사용 설정은 옛 값을 버리고 다시 읽는다 — 숨긴 화면이 잠깐이라도 열리지 않게
+      void qc.resetQueries({ queryKey: ['setting'] })
       void qc.invalidateQueries()
       app.reload()
     },

@@ -6,7 +6,18 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { api } from '@/ipc/api'
 import { useFeature } from '@/lib/feature'
-import { GROUPS, groupOf, load, type NavItem, reveal, setAll, shownItems, store, TOP } from '@/lib/nav'
+import {
+  canShow,
+  GROUPS,
+  groupOf,
+  load,
+  type NavItem,
+  reveal,
+  setAll,
+  shownItems,
+  store,
+  TOP,
+} from '@/lib/nav'
 import { useApp } from '@/lib/useApp'
 
 import { Select } from './ui'
@@ -35,8 +46,11 @@ export function AppShell() {
   const [open, setOpen] = useState(load)
   useEffect(() => store(open), [open])
   // 바로가기로 옮겨 오면 그 메뉴의 그룹만 펼친다. 주소가 바뀔 때만 보므로, 사람이 지금
-  // 화면의 그룹을 접는 것은 막지 않는다.
-  useEffect(() => setOpen((s) => reveal(s, pathname)), [pathname])
+  // 화면의 그룹을 접는 것은 막지 않는다. 숨긴 기능의 주소는 곧 대시보드로 가므로 펼치지 않는다.
+  const canSee = canShow(pathname, on)
+  useEffect(() => {
+    if (canSee) setOpen((s) => reveal(s, pathname))
+  }, [pathname, canSee])
   const here = groupOf(pathname)
   const allOpen = GROUPS.every((g) => open[g.key])
 

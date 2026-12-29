@@ -127,10 +127,10 @@ function YearGate({ onCreated }: { onCreated: () => void }) {
   )
 }
 
-/** 숨긴 기능의 주소로 들어오면 대시보드로 보낸다. 설정을 읽는 동안에는 비워 둔다 */
+/** 숨겼거나 설정을 읽지 못한 기능의 주소는 대시보드로 보낸다. 읽는 동안에는 비워 둔다 */
 function FeatureGate({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
   const f = useFeature(feature)
-  if (!f.ready) return null
+  if (f.pending) return null
   return f.on ? <Guard>{children}</Guard> : <Navigate to="/" replace />
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaults, GROUPS, groupOf, parse, reveal, setAll, shownItems, TOP } from './nav'
+import { canShow, defaults, GROUPS, groupOf, parse, reveal, setAll, shownItems, TOP } from './nav'
 import { FEATURES, isOn, type FeatureKey } from './feature'
 
 describe('사이드바 접기·펼치기', () => {
@@ -50,6 +50,8 @@ describe('사이드바 접기·펼치기', () => {
     const none = { enrollNotice: false, dreamPayment: false, customFee: false }
     expect(menu(none)).toHaveLength(full.length - 3)
     expect(GROUPS.every((g) => shownItems(g.items, none).length > 0)).toBe(true)
+    expect(['/custom-fee', '/dream-payment', '/', '/voucher'].map((t) => canShow(t, none))).toEqual([false, false, true, true])
+    expect(canShow('/custom-fee', all)).toBe(true)
   })
 
   it('저장된 적 없는 기능은 켜져 있고, 기존 설정 이름은 그대로다', () => {

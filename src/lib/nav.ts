@@ -103,6 +103,12 @@ export function shownItems(items: NavItem[], on: Record<FeatureKey, boolean>): N
   return items.filter((i) => !i.feature || on[i.feature])
 }
 
+/** 이 주소가 숨긴 기능의 화면이 아닌가 */
+export function canShow(path: string, on: Record<FeatureKey, boolean>): boolean {
+  const f = GROUPS.flatMap((g) => g.items).find((i) => i.to === path)?.feature
+  return !f || on[f]
+}
+
 export type NavState = Record<string, boolean>
 
 const KEY = 'afterschool.nav.v1'

@@ -38,6 +38,8 @@ export function useFeature(key: FeatureKey) {
     /** 읽는 동안에는 숨겨 둔다 — 끈 기능이 잠깐 보였다 사라지지 않게 */
     on: q.isSuccess && isOn(q.data),
     ready: q.isSuccess,
+    /** 아직 읽는 중. 읽지 못한 것은 끝난 것으로 본다 — 화면이 빈 채로 남지 않게 */
+    pending: q.isPending,
     set: set.mutateAsync,
     busy: set.isPending,
   }
